@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Pressed in Time — The Herbarium Time Machine</title>
+<meta name="description" content="Every pressed flower is a climate data point. Scan a herbarium specimen, verify what the AI reads, and watch spring move across a century."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Geist:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#top"><span class="brand-mark">❧</span> Pressed in Time</a>
+  <nav>
+    <a href="#scan">Scan Lab</a>
+    <a href="#time">Time Machine</a>
+    <a href="#climate">Climate</a>
+    <a href="#methods">Methods</a>
+    <a class="btn small" href="#scan">Scan a specimen</a>
+  </nav>
+</header>
+
+<main id="top">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">CrackleHacks 2026 · Theme: Plants · A herbarium time machine</p>
+      <h1>This flower was picked in <em>1890</em>.<br/>It has been recording the climate ever since.</h1>
+      <p class="lede">Herbaria hold millions of pressed plants — each label a dated witness to when spring arrived. <strong>Pressed in Time</strong> turns a photo of a specimen into verified phenology data, then lets anyone scrub a century and watch the bloom window move.</p>
+      <div class="hero-cta">
+        <a class="btn" href="#scan">❧ Scan a specimen</a>
+        <a class="btn ghost" href="#time">Explore the Time Machine ↓</a>
+      </div>
+      <div class="proof-strip" id="proofStrip"></div>
+      <p class="honesty">An established research method, made explorable and auditable. Every point traces to a specimen, its label, a confidence score, and a human verifier.</p>
+    </div>
+    <div class="hero-card sheet">
+      <div class="sheet-head"><span>HERBARIUM SHEET</span><span id="heroCatalog">HERB-42190</span></div>
+      <div class="specimen-art" id="heroArt" aria-label="Pressed common milkweed specimen illustration"></div>
+      <div class="sheet-label">
+        <div><strong><em>Asclepias syriaca</em> L.</strong></div>
+        <div class="mono" id="heroLabelLine">Coll. 14 May 1891 · E. W. Graves · Ohio</div>
+        <div class="sheet-foot"><span class="pin">⌖ 40.2°N 82.6°W</span><span class="badge bloom">● flowering</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCAN LAB -->
+  <section id="scan" class="section">
+    <div class="section-head">
+      <p class="eyebrow">01 · Scan Lab</p>
+      <h2>Scan. Verify. Archive.</h2>
+      <p>Upload a herbarium sheet — or use a sample — and watch the pipeline read its label, match its species, detect its phenology, and locate it. Nothing enters the archive until a human confirms it.</p>
+    </div>
+
+    <div class="samples" id="samples"></div>
+
+    <div class="lab-grid">
+      <div class="lab-left sheet">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a specimen image">
+          <input type="file" id="fileInput" accept="image/*" hidden/>
+          <div id="labImageWrap" class="lab-image-wrap">
+            <div id="labArt" class="specimen-art tall"></div>
+            <img id="labImg" alt="Uploaded herbarium specimen" hidden/>
+            <div id="gradcam" class="gradcam" hidden aria-hidden="true"></div>
+          </div>
+          <p class="dz-hint" id="dzHint">Drop a specimen photo here, or click to upload<br/><span>JPEG / PNG · labels and sheets work best</span></p>
+        </div>
+        <div class="pipeline" id="pipeline" aria-live="polite"></div>
+      </div>
+
+      <div class="lab-right">
+        <div class="panel" id="extractPanel">
+          <div class="panel-head"><h3>Extracted record</h3><button class="btn small ghost" id="runBtn">↻ Run pipeline</button></div>
+          <p class="muted" id="extractHint">Run the pipeline to extract fields. Low-confidence values are flagged — edit anything before verifying.</p>
+          <form id="extractForm"></form>
+          <div class="pheno-box" id="phenoBox" hidden>
+            <div class="pheno-head"><h4>Phenology</h4><label class="toggle"><input type="checkbox" id="camToggle" checked/> Grad-CAM evidence</label></div>
+            <div id="phenoBars"></div>
+            <p class="muted small">Model attends to reproductive structures; heatmap is supporting evidence, not proof.</p>
+          </div>
+          <div class="lab-actions">
+            <button class="btn" id="verifyBtn" disabled>✓ Verify &amp; add to archive</button>
+            <button class="btn ghost" id="exportBtn2">Export Darwin Core CSV</button>
+          </div>
+          <p class="muted small" id="labStatus"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TIME MACHINE -->
+  <section id="time" class="section">
+    <div class="section-head">
+      <p class="eyebrow">02 · Time Machine</p>
+      <h2>Watch spring move.</h2>
+      <p>Pick a species, scrub the timeline, and see the flowering window drift earlier across the map and the calendar. Click any specimen to inspect its provenance.</p>
+    </div>
+
+    <div class="tm-controls panel">
+      <label>Species
+        <select id="speciesSel"></select>
+      </label>
+      <label>Phenophase
+        <select id="phaseSel"><option value="flowering">Flowering only</option><option value="all">All phenophases</option><option value="fruiting">Fruiting</option></select>
+      </label>
+      <div class="timeline-wrap">
+        <div class="timeline-top"><span id="yearLabel" class="year-big">1890</span><span class="muted" id="eraLabel"></span>
+          <button class="btn small" id="playBtn" aria-label="Play timeline">▶ Play</button></div>
+        <input type="range" id="yearRange" min="1882" max="2026" value="1890" aria-label="Year"/>
+        <div class="ticks mono"><span>1882</span><span>1920</span><span>1960</span><span>2000</span><span>2026</span></div>
+      </div>
+    </div>
+
+    <div class="tm-grid">
+      <div class="panel map-panel">
+        <div class="panel-head"><h3>Specimen map</h3><span class="muted mono" id="mapCount"></span></div>
+        <canvas id="mapCanvas" width="880" height="520" tabindex="0" aria-label="Map of specimen collection locations"></canvas>
+        <div class="legend mono"><span><i class="dot bloom"></i>flowering</span><span><i class="dot fruit"></i>fruiting</span><span><i class="dot bud"></i>budding</span><span><i class="dot veg"></i>vegetative</span></div>
+        <p class="muted small">Click or tap a point to open its evidence card. Points shown are those collected up to the selected year.</p>
+      </div>
+
+      <div class="side-col">
+        <div class="panel trend-panel">
+          <h3>Then vs. now</h3>
+          <div id="trendCard"></div>
+        </div>
+        <div class="panel">
+          <h3>Bloom calendar <span class="muted small">(selected year ± 10)</span></h3>
+          <div id="bloomCal" class="bloom-cal"></div>
+          <p class="muted small" id="bloomNote"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="drawer" hidden>
+      <div class="panel-head"><h3>Provenance — one specimen, fully traceable</h3><button class="btn small ghost" id="drawerClose">Close ✕</button></div>
+      <div id="drawerBody"></div>
+    </div>
+  </section>
+
+  <!-- CLIMATE -->
+  <section id="climate" class="section">
+    <div class="section-head">
+      <p class="eyebrow">03 · Climate layer</p>
+      <h2>Warmer springs, earlier blooms.</h2>
+      <p>Regional spring temperatures from the ERA5 archive via Open-Meteo, <strong>1940–present</strong> — the full extent of that record. Each dot is one year’s mean flowering date for the selected species. Association, not causation.</p>
+    </div>
+    <div class="panel">
+      <canvas id="climateCanvas" width="1100" height="420" aria-label="Scatter plot of flowering date versus spring temperature anomaly"></canvas>
+      <div id="climateSummary"></div>
+    </div>
+  </section>
+
+  <!-- METHODS -->
+  <section id="methods" class="section">
+    <div class="section-head">
+      <p class="eyebrow">04 · Methods &amp; limits</p>
+      <h2>Honest by design.</h2>
+    </div>
+    <div class="methods-grid">
+      <article class="panel"><h3>What’s ours, what isn’t</h3><p>Researchers have used herbarium specimens to track flowering shifts for years. Our contribution is the <strong>exploration and verification layer</strong>: specimen-level provenance, field-level confidence, Grad-CAM evidence, human verification, and instant era comparison.</p></article>
+      <article class="panel"><h3>How the numbers work</h3><p>Collection date of a flowering specimen is a <em>proxy</em> for flowering time. We fit a Theil–Sen trend of day-of-year vs. year with a bootstrap confidence interval, pre-registered minimum thresholds (≥60 flowering records, ≥5 decades), and we hide results that fail them.</p></article>
+      <article class="panel"><h3>Known biases</h3><p>Collectors over-sample near institutions and in some decades; cultivated specimens are excluded. We show counts by decade and institution, keep claims regional and species-specific, and never draw a trend from thin data.</p></article>
+      <article class="panel"><h3>Data &amp; credits</h3><p>Specimen records curated from the public GBIF occurrence archive (preserved specimens, CC0/CC BY, credited per record); taxonomy via the GBIF species-match service; spring temperatures via Open-Meteo ERA5 (1940–present). Evaluation and model details live in <code>MODEL_CARD.md</code> and <code>METHODS.md</code> in the repo.</p></article>
+    </div>
+    <div class="panel export-panel">
+      <h3>Reusable output</h3>
+      <p class="muted">Export the currently filtered, verified records as Darwin Core CSV — the standard biodiversity interchange format — so museums and researchers can reuse them.</p>
+      <button class="btn" id="exportBtn">↓ Export Darwin Core CSV</button>
+      <span class="muted mono" id="exportCount"></span>
+    </div>
+  </section>
+
+  <footer>
+    <p><strong>Pressed in Time</strong> — every pressed flower is a climate data point.</p>
+    <p class="muted small">Built for CrackleHacks 2026 (Plants theme). High-school hackathon. Data: GBIF · Open-Meteo ERA5. Illustrations are original SVG renditions; specimen records are credited per record.</p>
+  </footer>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
