@@ -2,73 +2,82 @@
 
 **Every pressed flower is a climate data point.**
 
-A global, virtual hackathon project (CrackleHacks 2026 · Plants theme) for high-school students. Upload a photo of a pressed herbarium specimen, verify what the AI reads from its label, and explore how a century of flowering records reveals spring shifting earlier.
+A hackathon project (CrackleHacks 2026 · Plants theme). Upload a photo of a pressed herbarium specimen and a serverless vision function drafts a record from its label for you to verify; then explore a century of real flowering records and watch spring shift earlier.
 
-- **Live demo:** https://adityamtl.github.io/pressed-in-time/ (GitHub Pages)
-- **Local:** open `index.html` — no build step, no server required.
-- **Backend (production path):** `backend/main.py` (FastAPI) — OCR extraction, phenology classifier, geocoding, analytics, Darwin Core export.
+- **Live demo (Time Machine + static site):** https://adityamtl.github.io/pressed-in-time/ (GitHub Pages)
+- **Scan Lab note:** GitHub Pages is static-only and cannot run the serverless scan function, so on that deployment the Scan Lab shows an honest "not available here" error and fills in nothing. Deploy to Vercel or Netlify (below) to enable scanning.
 
 ## What it does
 
-1. **Scan Lab** — drag in a specimen sheet (or use a built-in sample). The pipeline reads the label, matches the species against GBIF taxonomy, detects phenology (flowering / fruiting / budding / vegetative) with a Grad-CAM evidence overlay, geocodes the locality, and scores every field for confidence. Nothing is archived until a human verifies it.
-2. **Time Machine** — choose a species, scrub from the 1890s to today. Specimens light up on the map, the bloom calendar shifts, and a plain-language trend card reports the change in days-per-decade with sample size, confidence interval, and an evidence-quality badge. Click any specimen for its full provenance.
-3. **Climate layer** — flowering dates vs. spring temperature anomalies, honestly limited to **1940–present** (the Open-Meteo ERA5 archive start), labelled association-not-causation.
-4. **Darwin Core export** — verified records download as standard biodiversity CSV for museums and researchers.
+1. **Scan Lab** — upload a specimen photo. The image is sent to a serverless function (`POST /api/scan`, in `api/` for Vercel or `netlify/functions/` for Netlify) which calls a vision model server-side and returns only what it could read from the photo: label fields with per-field confidence, and a phenology assessment from visible structures. Unreadable fields stay empty ("not read"), coordinates are returned only if printed on the label, and every failure (no key configured, model unreachable, nothing legible) is shown as an error with no invented data. A human corrects and verifies the draft before it enters the archive.
+2. **Time Machine** — choose a species, scrub from the 1890s to today. All 733 specimens are **real GBIF preserved-specimen records** (1880–2024, each with its sheet image, holding institution, catalog number, license, and a link to its GBIF occurrence). Specimens light up on the map, the bloom calendar shifts, and a trend card reports the latitude-adjusted change in days-per-decade with a bootstrap confidence interval and an evidence badge. Click any specimen for its full provenance.
+3. **Climate layer** — flowering dates vs. real ERA5 spring temperature anomalies, honestly limited to **1940–present** (the Open-Meteo archive start), labelled association-not-causation.
+4. **Darwin Core export** — the currently filtered records download as standard biodiversity CSV.
 
 ## Honest positioning
 
-Herbarium-based phenology is established research. Our contribution is the **exploration and verification layer**: specimen-level provenance, field-level confidence, Grad-CAM evidence, human verification, and instant era comparison. See `METHODS.md`.
+Herbarium-based phenology is established research. Our contribution is the **exploration and verification layer**: specimen-level provenance with GBIF citations, a vision-model draft that a human must verify (with errors shown, never hidden), and instant era comparison. See `METHODS.md`.
 
 ## Run it
 
 ```bash
-# Frontend demo (zero dependencies)
-cd pressed-in-time
+# Static site only (Time Machine, climate, export work; Scan Lab will report
+# that /api/scan is not running on a static host)
 python -m http.server 8000
 # open http://localhost:8000
 
-# Backend (optional, production path)
-cd backend
-pip install fastapi uvicorn pydantic
-uvicorn main:app --reload --port 8000
+# Tests for the serverless scan function (mocked model, no key needed)
+node --test lib/scan-core.test.mjs
 ```
 
-Local dev with Docker:
+### Enable the Scan Lab (serverless vision function)
 
-```bash
-docker compose up
-```
+The key is configured **server-side only** — it never appears in frontend code.
+
+**Vercel:** import this repo as a new Vercel project, set environment variable
+`VISION_API_KEY` (key for an OpenAI-compatible vision API; optionally
+`VISION_API_URL` and `VISION_MODEL`, defaults in `.env.example`), and deploy.
+The function in `api/scan.mjs` serves `POST /api/scan`.
+
+**Netlify:** import this repo, set `VISION_API_KEY` in site environment
+variables, and deploy. `netlify.toml` publishes the static site, registers
+`netlify/functions/scan.mjs`, and redirects `/api/scan` to it.
+
+Until a key is configured, the function returns HTTP 503
+(`vision_not_configured`) and the page shows that error verbatim in spirit:
+no fields are ever fabricated.
 
 ## Repository layout
 
 ```
 pressed-in-time/
-├── index.html          # landing + Scan Lab + Time Machine + climate + methods
-├── styles.css          # botanical-archive design system
-├── app.js              # pipeline UI, map, bloom calendar, trend, climate, export
-├── data.js             # GENERATED real hero datasets (733 GBIF specimens) + real ERA5 spring anomalies — see backend/curate_real_data.py
+├── index.html              # landing + Scan Lab + Time Machine + climate + methods
+├── styles.css              # botanical-archive design system
+├── app.js                  # Time Machine, charts, export, Scan Lab client (fetch /api/scan)
+├── data.js                 # GENERATED real datasets: 733 GBIF specimens + ERA5 spring anomalies
+├── api/scan.mjs            # Vercel serverless function (POST /api/scan)
+├── netlify/functions/scan.mjs
+├── netlify.toml            # Netlify static publish + /api/scan redirect
+├── lib/scan-core.mjs       # shared scan logic (validation, honest errors)
+├── lib/scan-core.test.mjs  # node:test suite with mocked vision API (7 tests)
 ├── backend/
-│   ├── main.py                 # FastAPI: extract / phenology / geocode / analytics
-│   ├── train_phenology.py      # classifier training + evaluation protocol
-│   ├── fetch_hero_data.py      # Phase-0 GBIF data gate (era-bucketed counts)
-│   └── curate_real_data.py     # builds data.js from live GBIF + ERA5 records
-├── METHODS.md          # statistics, thresholds, biases, limitations
-├── MODEL_CARD.md       # phenology + extraction model cards
-├── DATA.md             # sources, filters, licenses, credits
-└── docker-compose.yml
+│   └── curate_real_data.py # builds data.js from live GBIF + ERA5 APIs
+├── .env.example            # server-side config names (no secrets)
+├── METHODS.md              # statistics, thresholds, biases, limitations
+├── DATA.md                 # sources, filters, licenses, citations
+└── SUBMISSION.md           # Devpost fields + demo video beat sheet
 ```
 
 ## Data & credits
 
-- Specimen records: curated subset modeled on the public **GBIF** occurrence archive (preserved specimens; CC0/CC BY; credited per record in each specimen's provenance card).
-- Taxonomy: **GBIF species-match service**.
-- Spring temperatures: **Open-Meteo** historical ERA5 archive (1940–present) — real daily `temperature_2m_mean` aggregated Mar–May, anomalies vs. 1991–2020.
-- Frontend datasets in `data.js` are **real curated records** (733 specimens, 1880–2024, all with sheet images) generated by `backend/curate_real_data.py`; phenophase basis is recorded per specimen. Headline trends are latitude-adjusted (Milkweed −0.95 d/decade, Geranium −0.76; Mayapple uncertain — see `DATA.md`).
-- Original SVG specimen illustrations drawn for this project.
+- **Time Machine specimens: real GBIF records, not sample data.** 733 preserved-specimen records (Common Milkweed, Wild Geranium, Mayapple; Eastern North America; 1880–2024), each with a sheet image, CC0/CC BY license, holding institution, and catalog number. Every provenance card links to the record's GBIF occurrence page (`https://www.gbif.org/occurrence/<key>`). Phenophase basis per record: from the herbarium's recorded reproductive condition (220 records) or a labelled season proxy (513 records) — see `DATA.md` and `METHODS.md`.
+- **Spring temperatures:** Open-Meteo historical ERA5 archive (1940–present) — daily `temperature_2m_mean` aggregated Mar–May, anomalies vs. 1991–2020.
+- Headline trends are latitude-adjusted: Milkweed −0.95 d/decade and Geranium −0.76 (95% CIs exclude zero); Mayapple is shown as uncertain.
+- Illustrations (hero/dropzone artwork) are original SVGs and are labelled as artwork, not specimen records.
 
 ## Tech stack
 
-Next.js-ready static frontend (vanilla HTML/CSS/JS, zero build), canvas map + charts, FastAPI + PyTorch/timm + PaddleOCR backend path, PostgreSQL/Supabase-ready schema in `METHODS.md`.
+Vanilla HTML/CSS/JS static frontend (zero build), Canvas map and charts, reusable serverless scan function (`api/` + `lib/`, Node ≥18 built-in `fetch`, no dependencies) calling an OpenAI-compatible vision API configured via server environment variables, GBIF occurrence API, Open-Meteo ERA5 archive.
 
 ## License
 
