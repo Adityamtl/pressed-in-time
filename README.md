@@ -4,7 +4,8 @@
 
 A global, virtual hackathon project (CrackleHacks 2026 · Plants theme) for high-school students. Upload a photo of a pressed herbarium specimen, verify what the AI reads from its label, and explore how a century of flowering records reveals spring shifting earlier.
 
-- **Live demo (frontend):** open `index.html` — no build step, no server required.
+- **Live demo:** https://adityamtl.github.io/pressed-in-time/ (GitHub Pages)
+- **Local:** open `index.html` — no build step, no server required.
 - **Backend (production path):** `backend/main.py` (FastAPI) — OCR extraction, phenology classifier, geocoding, analytics, Darwin Core export.
 
 ## What it does
