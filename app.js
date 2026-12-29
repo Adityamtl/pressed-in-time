@@ -63,6 +63,27 @@ function bootstrapCI(recs, B){
     ts.push(theilSen(sample)); }
   ts.sort((a,b)=>a-b); return [ts[Math.floor(.025*ts.length)], ts[Math.floor(.975*ts.length)]];
 }
+/* Latitude-adjusted trend: OLS of DOY ~ year + latitude.
+   Northern specimens flower later; without this term, latitudinal sampling
+   drift masquerades as (or hides) a temporal shift. Returns days/decade. */
+function adjSlope(recs){
+  const A=[[0,0,0],[0,0,0],[0,0,0]], b=[0,0,0];
+  for(const r of recs){ const x=[1,r.year,r.lat]; for(let i=0;i<3;i++){ b[i]+=x[i]*r.doy; for(let j=0;j<3;j++) A[i][j]+=x[i]*x[j]; } }
+  const M=A.map((row,i)=>[...row,b[i]]);
+  for(let c=0;c<3;c++){
+    let p=c; for(let i=c;i<3;i++) if(Math.abs(M[i][c])>Math.abs(M[p][c])) p=i;
+    const tmp=M[c]; M[c]=M[p]; M[p]=tmp;
+    const d0=M[c][c]||1e-9; for(let j=c;j<4;j++) M[c][j]/=d0;
+    for(let i=0;i<3;i++){ if(i===c) continue; const f=M[i][c]; for(let j=c;j<4;j++) M[i][j]-=f*M[c][j]; }
+  }
+  return {perDecade:M[1][3]*10, perLat:M[2][3]};
+}
+function bootAdjCI(recs, B){
+  B=B||150; const ts=[]; const n=recs.length; if(n<20) return [NaN,NaN];
+  let seed=987654; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648; return seed/2147483648;};
+  for(let b=0;b<B;b++){ const sm=[]; for(let i=0;i<n;i++) sm.push(recs[Math.floor(rnd()*n)]); ts.push(adjSlope(sm).perDecade); }
+  ts.sort((a,b)=>a-b); return [ts[Math.floor(.025*ts.length)], ts[Math.floor(.975*ts.length)]];
+}
 
 /* ---------- hero / proof ---------- */
 function renderHero(){
@@ -146,17 +167,18 @@ let mapPoints=[];
 function drawMap(){
   const cv=$('#mapCanvas'), ctx=cv.getContext('2d'); const W=cv.width,H=cv.height;
   ctx.clearRect(0,0,W,H);
-  // graticule
+  // graticule (matches curation bbox: lat 25-55, lng -125..-60)
+  const LNG0=-125,LNG1=-60,LAT0=25,LAT1=55;
   ctx.strokeStyle='rgba(90,100,70,.18)'; ctx.lineWidth=1;
-  for(let lng=-100;lng<=-65;lng+=10){ const x=((lng+100)/35)*W; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
-  for(let lat=32;lat<=48;lat+=4){ const y=H-((lat-30)/20)*H; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
+  for(let lng=-120;lng<=-65;lng+=10){ const x=((lng-LNG0)/(LNG1-LNG0))*W; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
+  for(let lat=30;lat<=50;lat+=5){ const y=H-((lat-LAT0)/(LAT1-LAT0))*H; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
   ctx.fillStyle='rgba(67,80,63,.8)'; ctx.font='11px IBM Plex Mono';
-  ctx.fillText('32°N',4,H-((32-30)/20)*H-4); ctx.fillText('48°N',4,H-((48-30)/20)*H-4);
-  ctx.fillText('100°W',4,H-14); ctx.fillText('65°W',W-44,H-14);
+  ctx.fillText('30°N',4,H-((30-LAT0)/(LAT1-LAT0))*H-4); ctx.fillText('50°N',4,H-((50-LAT0)/(LAT1-LAT0))*H-4);
+  ctx.fillText('120°W',4,H-14); ctx.fillText('65°W',W-44,H-14);
   const recs=filteredRecords(state.species).filter(r=>r.year<=state.year);
   mapPoints=[];
   recs.forEach(r=>{
-    const x=((r.lng+100)/35)*W, y=H-((r.lat-30)/20)*H;
+    const x=((r.lng-LNG0)/(LNG1-LNG0))*W, y=H-((r.lat-LAT0)/(LAT1-LAT0))*H;
     const fresh = r.year>state.year-25;
     ctx.beginPath(); ctx.arc(x,y,fresh?5:3.4,0,7);
     ctx.fillStyle=PHASE_COLORS[r.phenophase]||'#888'; ctx.globalAlpha=fresh?0.95:0.55; ctx.fill(); ctx.globalAlpha=1;
@@ -183,12 +205,22 @@ function drawBloomCal(allUpTo){
 /* ---------- provenance drawer ---------- */
 function openDrawer(r){
   const d=$('#drawer'); d.hidden=false;
-  $('#drawerBody').innerHTML=`<div class="drawer-grid">
-    ${[['Scientific name',`<em>${r.species}</em>`],['Collection date',fmtDate(r)],['Day of year',r.doy+' ('+doyToLabel(r.doy)+')'],
+  const isReal = !!window.PIT.REAL_DATA && (r.source||'').includes('GBIF');
+  const confRow = r.confidence>=0.9 && !isReal
+    ? ['Verification', Math.round(r.confidence*100)+'% — human-verified in Scan Lab']
+    : ['Record basis', isReal ? 'Source metadata as published by the holding institution' : 'Scan Lab extraction'];
+  const rows=[['Scientific name',`<em>${r.species}</em>`],['Collection date',fmtDate(r)],['Day of year',r.doy+' ('+doyToLabel(r.doy)+')'],
        ['Phenophase',r.phenophase],['Locality',r.lat+'°N, '+Math.abs(r.lng)+'°W'],['Collector',r.collector],
-       ['Institution',r.institution],['Catalog',r.catalog],['AI confidence',Math.round(r.confidence*100)+'% — human-verified'],['License',r.license],['Source',r.source]]
-      .map(([k,v])=>`<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
-  </div><p class="muted small" style="margin-top:.6rem">Audit trail: extracted from sheet image → field-level confidence → human correction & verification → this record. Nothing is auto-verified.</p>`;
+       ['Institution',r.institution],['Catalog',r.catalog],confRow,['License',r.license]];
+  if(r.phenophaseBasis) rows.push(['Phenophase basis', r.phenophaseBasis]);
+  if(r.dataset) rows.push(['GBIF dataset', r.dataset]);
+  rows.push(['Source', r.source]);
+  const thumb = r.imageUrl ? `<p style="margin:.4rem 0"><img src="${r.imageUrl}" alt="Herbarium sheet image for ${r.species}" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%;max-height:300px;border:1px solid var(--line);border-radius:10px"/></p>` : '';
+  $('#drawerBody').innerHTML = thumb + `<div class="drawer-grid">
+    ${rows.map(([k,v])=>`<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
+  </div><p class="muted small" style="margin-top:.6rem">${isReal
+    ? 'Audit trail: published by the holding herbarium → indexed by GBIF → curated into this archive by backend/curate_real_data.py. Phenophase basis is shown per record; “season proxy” records infer flowering from collection date within the species’ flowering window — see Methods.'
+    : 'Audit trail: extracted from sheet image → field-level confidence → human correction & verification → this record. Nothing is auto-verified.'}</p>`;
   d.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
@@ -200,16 +232,16 @@ function renderTrend(){
   if(recs.length<60){
     card.innerHTML=`<p class="muted">Not enough verified flowering records for <strong>${sp.common}</strong> (n=${recs.length}; minimum 60 across ≥5 decades). Verify more specimens in the Scan Lab to unlock this trend — we won't draw one from thin data.</p>`;
   } else {
-    const slope=theilSen(recs); const perDecade=slope*10;
-    const ci=bootstrapCI(recs,120);
+    const adj=adjSlope(recs); const perDecade=adj.perDecade;
+    const ci=bootAdjCI(recs,150);
     const early=recs.filter(r=>r.year<1930), late=recs.filter(r=>r.year>=1990);
     const avg=a=>a.length?a.reduce((s,r)=>s+r.doy,0)/a.length:NaN;
     const dEarly=avg(early), dLate=avg(late);
     const decades=new Set(recs.map(r=>Math.floor(r.year/10))).size;
     const strong = ci[0]<0 && ci[1]<0;
     card.innerHTML=`
-      <p class="trend-big">${perDecade.toFixed(1)} days <span style="font-size:1rem">earlier / decade</span></p>
-      <p class="ci">Theil–Sen slope with bootstrap 95% CI [${(ci[0]*10).toFixed(1)}, ${(ci[1]*10).toFixed(1)}] days/decade · n=${recs.length} verified specimens · ${decades} decades</p>
+      <p class="trend-big">${perDecade>0?'+':''}${perDecade.toFixed(1)} days <span style="font-size:1rem">${perDecade<0?'earlier':'later'} / decade</span></p>
+      <p class="ci">Latitude-adjusted OLS slope (day-of-year ~ year + latitude; northern sites flower ~${Math.abs(adj.perLat).toFixed(1)}d later per degree) with bootstrap 95% CI [${ci[0].toFixed(1)}, ${ci[1].toFixed(1)}] days/decade · n=${recs.length} specimens · ${decades} decades</p>
       <div class="era-compare">
         <div class="era"><div class="cap">1890s–1920s (n=${early.length})</div><div class="doy">${doyToLabel(Math.round(dEarly))}</div><div class="cap">mean flowering proxy</div></div>
         <div class="era"><div class="cap">1990s–2026 (n=${late.length})</div><div class="doy">${doyToLabel(Math.round(dLate))}</div><div class="cap">mean flowering proxy</div></div>
@@ -231,7 +263,7 @@ function drawClimate(){
   const pts=Object.keys(byYear).filter(y=>tmap[y]!==undefined).map(y=>({year:+y, anom:tmap[y], doy:byYear[y].reduce((a,b)=>a+b,0)/byYear[y].length, n:byYear[y].length}));
   if(pts.length<8){ ctx.fillStyle='#43503f'; ctx.font='15px Geist'; ctx.fillText('Not enough post-1940 records for a climate chart yet.',pad.l,H/2); $('#climateSummary').innerHTML=''; return; }
   const xs=pts.map(p=>p.anom), ys=pts.map(p=>p.doy);
-  const xMin=-1,xMax=2.2,yMin=Math.floor(Math.min(...ys))-10,yMax=Math.ceil(Math.max(...ys))+10;
+  const xMin=Math.floor(Math.min(...xs))-0.3,xMax=Math.ceil(Math.max(...xs))+0.3,yMin=Math.floor(Math.min(...ys))-10,yMax=Math.ceil(Math.max(...ys))+10;
   const X=v=>pad.l+(v-xMin)/(xMax-xMin)*(W-pad.l-pad.r);
   const Y=v=>H-pad.b-(v-yMin)/(yMax-yMin)*(H-pad.t-pad.b);
   // grid + axes
