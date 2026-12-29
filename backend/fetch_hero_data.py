@@ -24,7 +24,7 @@ CANDIDATES = [
 GBIF_OCC = "https://api.gbif.org/v1/occurrence/search"
 
 
-def fetch(species: str, limit: int = 300) -> dict:
+def fetch(species: str, limit: int = 300, year_range: str | None = None) -> dict:
     params = {
         "scientificName": species,
         "basisOfRecord": "PRESERVED_SPECIMEN",
@@ -34,10 +34,24 @@ def fetch(species: str, limit: int = 300) -> dict:
         "limit": str(limit),
         "advanced": "false",
     }
+    if year_range:
+        params["year"] = year_range
     url = GBIF_OCC + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "pressed-in-time/1.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read().decode())
+
+
+def fetch_by_era(species: str, per_era: int = 200) -> tuple[list[dict], dict]:
+    """GBIF's default ordering swamps the sample with recent records, so query
+    in 20-year era buckets (1880-2020) and merge. Returns (records, era_counts)."""
+    records: list[dict] = []
+    era_counts: dict[str, int] = {}
+    for start in range(1880, 2021, 20):
+        data = fetch(species, limit=per_era, year_range=f"{start},{start + 19}")
+        era_counts[f"{start}-{start + 19}"] = int(data.get("count") or 0)
+        records.extend(data.get("results", []))
+    return records, era_counts
 
 
 def main() -> None:
@@ -47,11 +61,11 @@ def main() -> None:
     report = {}
     for species, region in CANDIDATES:
         try:
-            data = fetch(species)
+            results, era_counts = fetch_by_era(species)
         except Exception as exc:
             print(f"{species}: FETCH FAILED {exc}", file=sys.stderr)
             continue
-        results = data.get("results", [])
+        data = {"count": sum(era_counts.values())}
         decades = {}
         for r in results:
             y = r.get("year")
@@ -61,6 +75,7 @@ def main() -> None:
             "region": region,
             "fetched": len(results),
             "total_available": data.get("count"),
+            "era_counts": era_counts,
             "decades": dict(sorted(decades.items())),
             "sample": [
                 {
