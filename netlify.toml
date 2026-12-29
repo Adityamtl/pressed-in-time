@@ -1,0 +1,16 @@
+# Netlify deployment: static site + serverless scan function.
+# Set VISION_API_KEY in Netlify site settings (Environment variables).
+# Never put the key in frontend code or in this file.
+
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+
+# The frontend always calls /api/scan (same path as on Vercel).
+[[redirects]]
+  from = "/api/scan"
+  to = "/.netlify/functions/scan"
+  status = 200
+  force = true
