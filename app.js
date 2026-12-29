@@ -24,7 +24,7 @@ function flowerSVG(kind){
       <g fill="#f4ead2" stroke="#cbb98a"><circle cx="100" cy="122" r="16"/><circle cx="86" cy="130" r="11"/><circle cx="114" cy="130" r="11"/></g>
       <circle cx="100" cy="124" r="5" fill="#e8c85a"/>`
   };
-  return `<svg viewBox="0 0 200 210" role="img" aria-label="Pressed ${kind} illustration">
+  return `<svg viewBox="0 0 200 210" aria-hidden="true" focusable="false">
     <rect x="6" y="6" width="188" height="198" rx="8" fill="#fbf7ea" stroke="#d8ccb0"/>
     <rect x="86" y="2" width="28" height="14" rx="3" fill="#e7dcc0" stroke="#c9b98f"/>
     <rect x="82" y="194" width="36" height="12" rx="3" fill="#e7dcc0" stroke="#c9b98f"/>
@@ -72,7 +72,8 @@ function renderHero(){
   $('#proofStrip').innerHTML=
     `<span><b>${total}</b> verified specimens</span><span><b>${Object.keys(window.PIT.SPECIES).length}</b> species</span>
      <span><b>${Math.min(...years)}–${Math.max(...years)}</b>1890s → today</span><span><b>100%</b> human-verified</span>`;
-  $('#speciesSel').innerHTML=Object.values(window.PIT.SPECIES).map(s=>`<option value="${s.id}">${s.common} — ${s.scientific}</option>`).join('');
+  $('#speciesSel').innerHTML=Object.values(window.PIT.SPECIES).map(s=>`<option value="${s.id}"${s.id===state.species?' selected':''}>${s.common} — ${s.scientific}</option>`).join('');
+  $('#speciesSel').value=state.species;
 }
 
 /* ---------- samples ---------- */
@@ -102,6 +103,7 @@ function renderSamples(){
   document.querySelectorAll('[data-sample]').forEach(b=>b.onclick=()=>{ state.sample=b.dataset.sample; renderSamples(); loadSample(); });
 }
 function loadSample(){
+  state.customUpload=false;
   const s=SAMPLES[state.sample];
   $('#labImg').hidden=true; $('#labArt').hidden=false; $('#labArt').innerHTML=flowerSVG(s.kind);
   $('#dzHint').innerHTML=`Sample specimen: <strong>${s.label}</strong> — run the pipeline to extract its record.`;
@@ -113,7 +115,7 @@ function buildForm(values){
     const conf=CONF[key]||.85; const lo=conf<0.8;
     const opts = key==='phenophase' ? ['flowering','fruiting','budding','vegetative'].map(p=>`<option ${p===(values[key]||'flowering')?'selected':''}>${p}</option>`).join('') : '';
     return `<div class="field ${lo?'low':''}">
-      <label>${label}<span class="conf ${lo?'lo':'hi'}">${Math.round(conf*100)}% ${lo?'· review':''}</span></label>
+      <label for="f-${key}">${label}<span class="conf ${lo?'lo':'hi'}">${Math.round(conf*100)}% ${lo?'· review':''}</span></label>
       ${key==='phenophase'?`<select id="f-phenophase">${opts}</select>`:`<input id="f-${key}" type="${type||'text'}" value="${values[key]||''}" ${key==='locality'?'data-hint="geocoded from text"':''}/>`}
     </div>`;}).join('');
 }
@@ -174,7 +176,7 @@ function drawBloomCal(allUpTo){
   const max=Math.max(1,...counts);
   $('#bloomCal').innerHTML=MONTHS.map((m,i)=>{
     const intensity=counts[i]/max;
-    return `<div class="bloom-cell" title="${MONTHS[i]}: ${counts[i]} specimens" style="background:rgba(217,108,79,${(intensity*0.85).toFixed(2)})">${m[0]}</div>`;}).join('');
+    return `<div class="bloom-cell" title="${MONTHS[i]}: ${counts[i]} specimens" style="background:rgba(190,72,44,${(intensity*0.92).toFixed(2)});color:${intensity>0.5?'#fff':'#3d3226'};font-weight:${intensity>0.5?'700':'400'}">${m[0]}</div>`;}).join('');
   $('#bloomNote').textContent = recs.length? `${recs.length} specimens within ±10 years of ${state.year}.` : 'No specimens in this window — try another year.';
 }
 
@@ -319,8 +321,14 @@ function init(){
       collector:get('collector')||'You', institution:'Pressed in Time community scan',
       catalog:get('catalog')||'NEW', license:'CC BY 4.0', confidence:0.95, source:'Pressed in Time Scan Lab (human-verified)' };
     const dt=new Date(rec.year,rec.month-1,rec.day); rec.doy=Math.floor((dt-new Date(rec.year,0,0))/864e5);
-    datasets[state.species].push(rec);
-    $('#labStatus').textContent='✓ Verified and added to the archive as '+rec.catalog+'. It now appears in the Time Machine.';
+    // file the record under its own species, not whichever the Time Machine shows
+    const SCI_TO_ID={'asclepias syriaca':'milkweed','geranium maculatum':'geranium','podophyllum peltatum':'mayapple'};
+    const key=Object.keys(SCI_TO_ID).find(k=>spName.toLowerCase().includes(k));
+    const targetId=key?SCI_TO_ID[key]:state.species;
+    rec.common=(window.PIT.SPECIES[targetId]||{}).common||spName;
+    datasets[targetId].push(rec);
+    if(targetId!==state.species){ state.species=targetId; $('#speciesSel').value=targetId; }
+    $('#labStatus').textContent='✓ Verified and added to the '+rec.common+' archive as '+rec.catalog+'. It now appears in the Time Machine.';
     $('#verifyBtn').disabled=true;
     drawMap(); renderTrend(); drawClimate(); renderHero();
     toast('Specimen verified & archived — find it in the Time Machine.');
