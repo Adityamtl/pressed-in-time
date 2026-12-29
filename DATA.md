@@ -1,29 +1,42 @@
 # Data — sources, filters, licenses
 
-## Sources
+## Live sources used to build `data.js`
 | Source | Use | Access |
 |---|---|---|
-| GBIF occurrence archive | preserved-specimen records + images | api.gbif.org/v1/occurrence/search |
-| GBIF species-match API | taxonomic normalization | api.gbif.org/v1/species/match |
-| Open-Meteo historical archive (ERA5) | spring temperature anomalies, **1940–present** | open-meteo.com/en/docs/historical-weather-api |
-| iDigBio (optional supplement) | US herbarium records | search.idigbio.org |
+| GBIF occurrence archive | preserved-specimen records + sheet images | api.gbif.org/v1/occurrence/search |
+| GBIF species-match API | taxonomic normalization (backend path) | api.gbif.org/v1/species/match |
+| Open-Meteo historical archive (ERA5) | spring temperature anomalies, **1940–present** | archive-api.open-meteo.com/v1/archive |
 
-## Filters applied (hero datasets)
-- `basisOfRecord = PRESERVED_SPECIMEN`
-- Has image, valid collection date, valid coordinates
-- License CC0 or CC BY (credited per record)
-- Cultivated specimens excluded where flagged
-- Duplicates removed by occurrence ID / catalog number
+`data.js` is **generated** by `backend/curate_real_data.py` — do not hand-edit it. Re-run the script to refresh.
 
-## Species / regions (locked hero set)
-- *Asclepias syriaca* — Common Milkweed — Eastern North America
-- *Geranium maculatum* — Wild Geranium — Eastern North America
-- *Podophyllum peltatum* — Mayapple — Eastern North America
+## Curation filters (hero datasets)
+- `basisOfRecord = PRESERVED_SPECIMEN`, image required (`mediaType=StillImage`)
+- Valid year/month/day and coordinates; **Eastern North America** bbox (lat 25–55, lng −125…−60); `countryCode` ∈ {US, CA}
+- License CC0 or CC BY (occurrence license); credited per record in the app provenance drawer
+- Era-bucketed sampling (20-year buckets, 1880–2020) so the archive spans the full period regardless of GBIF's recency-biased default ordering
+- Deduplicated by occurrence ID
 
-Selection rule: candidate must pass the Phase-0 gate in `METHODS.md` (≥100–150 usable records, ≥5 decades, trend CI excludes zero, visible era difference). Re-run `backend/fetch_hero_data.py` to reproduce the gate from live GBIF data.
+## Hero datasets (curated 2026-12-30; study region lat 33–49, lng −98…−68)
+| Species | Records | Flowering | Span | Early (<1930) vs late (≥1990) mean DOY | Latitude-adjusted slope |
+|---|---|---|---|---|---|
+| *Asclepias syriaca* (Common Milkweed) | 265 | 224 | 1883–2024 | 201.1 → 190.1 (**−11.0 days**) | **−0.95 d/decade**, 95% CI [−1.61, −0.47] |
+| *Geranium maculatum* (Wild Geranium) | 227 | 224 | 1884–2024 | 144.9 → 135.8 (**−9.1 days**) | **−0.76 d/decade**, 95% CI [−1.22, −0.33] |
+| *Podophyllum peltatum* (Mayapple) | 241 | 221 | 1880–2024 | 133.6 → 136.0 (+2.4 days) | +0.43 d/decade, 95% CI [−0.09, +1.04] — **uncertain; shown as such** |
+
+733 specimens total, every one with a sheet image. Latitude adjustment matters: northern populations flower several days later per degree, and raw trends are diluted by where collectors went. Mayapple's curated sample shows no clear adjusted trend — the app displays its evidence badge as “uncertain” rather than hiding it.
+
+Every record carries its institution, catalog number, collector, license, GBIF dataset name, sheet image URL, and phenophase basis.
+
+## Phenophase — read this
+GBIF's `reproductiveCondition` is present on only some records. Per record, the app stores and displays the basis:
+- **“GBIF reproductiveCondition”** — the holding herbarium recorded flowering/fruiting/budding.
+- **“season proxy (species flowering window)”** — no condition recorded; phenophase inferred from collection month within the species' known flowering window. Labelled as an inference wherever shown. See `METHODS.md`.
+
+## Climate data
+Real ERA5 daily `temperature_2m_mean` for a regional centroid (41°N, 80°W), aggregated over Mar–May per year, 1940–2024 (85 years), expressed as anomalies vs. the 1991–2020 baseline. The archive does not extend before 1940; the UI labels the chart 1940–present.
 
 ## Licenses & attribution
-Every specimen record in the app carries its institution, catalog number, license, and source in its provenance card. Demo datasets in `data.js` are curated subsets modeled on public GBIF records; run the fetch script for the full live pull. Original SVG illustrations in this repo are released under the project MIT license.
+Occurrence data and images remain under their original CC0/CC BY terms; each specimen card names the institution/dataset and license so credit travels with the record. Scan-Lab sample sheet illustrations are original SVGs under the project MIT license.
 
 ## Privacy / sensitivity
-EXIF metadata is stripped from uploads. Coordinates for sensitive taxa should be coarsened before public release (backend path).
+EXIF metadata is stripped from uploads (backend path). Coordinates for sensitive taxa should be coarsened before republication.

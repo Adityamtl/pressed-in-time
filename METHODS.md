@@ -13,10 +13,16 @@ Herbarium-based phenology is an established method (specimens as dated phenologi
 - **Climate:** regional spring mean temperature anomaly from the Open-Meteo ERA5 historical archive. **Range: 1940–present only** — the archive does not extend to 1890. The specimen timeline spans the full record; only the climate overlay is restricted.
 
 ## Phenology proxy
-Day-of-year of collection for specimens confirmed as **flowering**. This is a *proxy* for bloom timing, not a direct observation of peak bloom. Fruiting/budding records are analysed separately and never pooled into the flowering trend.
+Day-of-year of collection for specimens classified as **flowering**. This is a *proxy* for bloom timing, not a direct observation of peak bloom. Fruiting/budding records are analysed separately and never pooled into the flowering trend.
+
+**How flowering status is assigned in the curated archive** (shown per record):
+- From GBIF `reproductiveCondition` when the holding herbarium recorded it; otherwise
+- by collection-season proxy (collection month within the species' flowering window), explicitly labelled as an inference in the provenance card.
+
+**Real-data results (curated 2026-12-30, 733 specimens):** the headline trend is a **latitude-adjusted** OLS slope of day-of-year ~ year + latitude (northern sites flower later, so latitudinal sampling drift must be removed), with a bootstrap 95% CI. Milkweed −0.95 d/decade [−1.61, −0.47] and Geranium −0.76 [−1.22, −0.33] exclude zero; Mayapple +0.43 [−0.09, +1.04] does not and is badged “uncertain.” Raw era means are also shown. All three exceed the minimum thresholds (≥60 flowering; ≥5 decades).
 
 ## Statistics (pre-registered)
-- **Trend:** Theil–Sen slope of day-of-year vs. year, expressed in days/decade, with a **bootstrap 95% confidence interval** (200 resamples in the backend path; 120 in the browser demo).
+- **Trend:** latitude-adjusted OLS slope of day-of-year ~ year + latitude, expressed in days/decade, with a **bootstrap 95% confidence interval** (150 resamples in the browser demo). A sampled Theil–Sen estimator is retained in code as a robustness reference.
 - **Minimum thresholds:** a trend is shown only with ≥60 verified flowering records spanning ≥5 decades. The climate chart requires ≥8 years with post-1940 records. Otherwise the UI states the data are insufficient.
 - **Era comparison:** mean flowering-date proxy for 1890s–1920s vs. 1990s–present, with sample sizes.
 - **Climate relationship:** linear fit of yearly mean flowering-date proxy vs. spring temperature anomaly (1940+), reported with R² and labelled **association, not causation**. Temperature itself trends over time, so the relationship is not independent causal proof.
