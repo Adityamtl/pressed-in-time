@@ -32,7 +32,7 @@ function flowerSVG(kind){
 }
 
 /* ---------- state ---------- */
-const state={ species:'milkweed', phase:'flowering', year:1890, sample:'milkweed', playing:false, verified:{} };
+const state={ species:'milkweed', phase:'flowering', year:1890, playing:false, verified:{}, scanResult:null };
 const datasets = JSON.parse(JSON.stringify(window.PIT.DATASETS)); // mutable copy (verified additions)
 
 /* ---------- helpers ---------- */
@@ -49,19 +49,6 @@ function linReg(xs,ys){
   const n=xs.length, mx=xs.reduce((a,b)=>a+b,0)/n, my=ys.reduce((a,b)=>a+b,0)/n;
   let num=0,den=0; for(let i=0;i<n;i++){num+=(xs[i]-mx)*(ys[i]-my); den+=(xs[i]-mx)**2;}
   const slope=den?num/den:0; return {slope, intercept:my-slope*mx};
-}
-function theilSen(recs){
-  // sampled Theil-Sen for speed
-  const pts=recs.map(r=>[r.year,r.doy]); const slopes=[]; const step=Math.max(1,Math.floor(pts.length/60));
-  for(let i=0;i<pts.length;i+=step) for(let j=i+1;j<pts.length;j+=step){ if(pts[j][0]!==pts[i][0]) slopes.push((pts[j][1]-pts[i][1])/(pts[j][0]-pts[i][0])); }
-  slopes.sort((a,b)=>a-b); return slopes.length?slopes[Math.floor(slopes.length/2)]:0;
-}
-function bootstrapCI(recs, B){
-  B=B||200; const ts=[]; const n=recs.length; if(n<10) return [NaN,NaN];
-  let seed=1234567; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648; return seed/2147483648;};
-  for(let b=0;b<B;b++){ const sample=[]; for(let i=0;i<n;i++) sample.push(recs[Math.floor(rnd()*n)]);
-    ts.push(theilSen(sample)); }
-  ts.sort((a,b)=>a-b); return [ts[Math.floor(.025*ts.length)], ts[Math.floor(.975*ts.length)]];
 }
 /* Latitude-adjusted trend: OLS of DOY ~ year + latitude.
    Northern specimens flower later; without this term, latitudinal sampling
@@ -88,78 +75,165 @@ function bootAdjCI(recs, B){
 /* ---------- hero / proof ---------- */
 function renderHero(){
   $('#heroArt').innerHTML=flowerSVG('milkweed');
-  const total=Object.values(datasets).reduce((a,d)=>a+d.length,0);
+  const gbifTotal=Object.values(datasets).flat().filter(r=>(r.source||'').includes('GBIF')).length;
   const years=[...Object.values(datasets).flatMap(d=>d.map(r=>r.year))];
   $('#proofStrip').innerHTML=
-    `<span><b>${total}</b> verified specimens</span><span><b>${Object.keys(window.PIT.SPECIES).length}</b> species</span>
-     <span><b>${Math.min(...years)}–${Math.max(...years)}</b>1890s → today</span><span><b>100%</b> human-verified</span>`;
+    `<span><b>${gbifTotal}</b> real GBIF specimens</span><span><b>${Object.keys(window.PIT.SPECIES).length}</b> species</span>
+     <span><b>${Math.min(...years)}–${Math.max(...years)}</b>1890s → today</span><span><b>Every record</b> cited to its GBIF occurrence</span>`;
   $('#speciesSel').innerHTML=Object.values(window.PIT.SPECIES).map(s=>`<option value="${s.id}"${s.id===state.species?' selected':''}>${s.common} — ${s.scientific}</option>`).join('');
   $('#speciesSel').value=state.species;
 }
 
-/* ---------- samples ---------- */
-const SAMPLES={
-  milkweed:{kind:'milkweed',label:'Common Milkweed',sub:'Asclepias syriaca · sheet 1891',
-    fields:{species:'Asclepias syriaca',date:'1891-05-14',locality:'Ohio, Franklin County',collector:'E. W. Graves',catalog:'HERB-42190',phenophase:'flowering',lat:'39.96',lng:'-83.00'},
-    phen:{flowering:.93,fruiting:.03,budding:.03,vegetative:.01}},
-  geranium:{kind:'geranium',label:'Wild Geranium',sub:'Geranium maculatum · sheet 1907',
-    fields:{species:'Geranium maculatum',date:'1907-04-28',locality:'Wisconsin, Dane County',collector:'M. A. Curtis',catalog:'HERB-18377',phenophase:'flowering',lat:'43.07',lng:'-89.40'},
-    phen:{flowering:.89,fruiting:.05,budding:.05,vegetative:.01}},
-  mayapple:{kind:'mayapple',label:'Mayapple',sub:'Podophyllum peltatum · sheet 1924',
-    fields:{species:'Podophyllum peltatum',date:'1924-05-03',locality:'Illinois, Cook County',collector:'J. L. Reveal',catalog:'HERB-90214',phenophase:'flowering',lat:'41.88',lng:'-87.63'},
-    phen:{flowering:.91,fruiting:.02,budding:.06,vegetative:.01}}
-};
+/* ---------- Scan Lab: real vision scan via serverless function ----------
+   The uploaded image is sent to POST /api/scan (Vercel or Netlify function;
+   the API key lives only in that function's environment). Results come
+   exclusively from the model's response. If the function is unavailable,
+   unconfigured, or cannot read the sheet, the error is shown and NO fields
+   are filled — there is no fallback data. */
 const FIELD_DEFS=[
-  ['species','Scientific name',undefined],['date','Collection date','date'],['locality','Locality'],['collector','Collector'],
-  ['catalog','Catalog no.'],['phenophase','Phenophase'],['lat','Latitude'],['lng','Longitude']
+  ['species','Scientific name'],['date','Collection date (YYYY-MM-DD)'],['locality','Locality (as printed on label)'],['collector','Collector'],
+  ['catalog','Catalog no.'],['phenophase','Phenophase'],['lat','Latitude (only if printed — or enter it yourself)'],['lng','Longitude (only if printed — or enter it yourself)']
 ];
-const CONF={species:.97,date:.94,locality:.71,collector:.88,catalog:.99,phenophase:.93,lat:.66,lng:.66};
+const SCAN_STEPS=['Sending your photo to the serverless vision function','Reading the vision model’s response'];
 
-function renderSamples(){
-  $('#samples').innerHTML=Object.entries(SAMPLES).map(([k,s])=>
-    `<button class="sample-chip ${state.sample===k?'active':''}" data-sample="${k}">
-       <span class="thumb">${flowerSVG(s.kind)}</span>
-       <span><strong>${s.label}</strong><small>${s.sub}</small></span></button>`).join('')
-    + `<span style="align-self:center" class="muted small">or upload your own sheet below ↓</span>`;
-  document.querySelectorAll('[data-sample]').forEach(b=>b.onclick=()=>{ state.sample=b.dataset.sample; renderSamples(); loadSample(); });
+function renderScanSteps(mode){
+  // mode: 'idle' | 'working' | 'done' | 'error'
+  $('#pipeline').innerHTML=SCAN_STEPS.map((s,i)=>{
+    let cls='', mark=String(i+1);
+    if(mode==='done'){ cls='done'; mark='✓'; }
+    else if(mode==='error'){ cls=''; mark=(i===0?'!':String(i+1)); }
+    else if(mode==='working'){ cls=(i===0?'on':''); mark=(i===0?'…':String(i+1)); }
+    return `<div class="step ${cls}"><span class="n">${mark}</span>${s}</div>`;
+  }).join('');
 }
-function loadSample(){
-  state.customUpload=false;
-  const s=SAMPLES[state.sample];
-  $('#labImg').hidden=true; $('#labArt').hidden=false; $('#labArt').innerHTML=flowerSVG(s.kind);
-  $('#dzHint').innerHTML=`Sample specimen: <strong>${s.label}</strong> — run the pipeline to extract its record.`;
-  $('#verifyBtn').disabled=true; $('#phenoBox').hidden=true; $('#labStatus').textContent='';
-  buildForm(s.fields); renderPipeline(0);
+function showScanError(msg){
+  const box=$('#scanError'); box.hidden=false; box.textContent=msg;
 }
-function buildForm(values){
-  $('#extractForm').innerHTML=FIELD_DEFS.map(([key,label,type])=>{
-    const conf=CONF[key]||.85; const lo=conf<0.8;
-    const opts = key==='phenophase' ? ['flowering','fruiting','budding','vegetative'].map(p=>`<option ${p===(values[key]||'flowering')?'selected':''}>${p}</option>`).join('') : '';
+function hideScanError(){ const b=$('#scanError'); b.hidden=true; b.textContent=''; }
+function confLabel(conf){
+  if(conf===null||conf===undefined) return '<span class="conf na">not read</span>';
+  const lo=conf<0.8;
+  return `<span class="conf ${lo?'lo':'hi'}">${Math.round(conf*100)}%${lo?' · review':''}</span>`;
+}
+function buildForm(values, confidences){
+  confidences=confidences||{};
+  $('#extractForm').innerHTML=FIELD_DEFS.map(([key,label])=>{
+    const confKey = key==='date' ? 'collectionDate' : key;
+    const conf = confidences[confKey];
+    const lo = typeof conf==='number' && conf<0.8;
+    const opts = key==='phenophase' ? ['','flowering','fruiting','budding','vegetative'].map(p=>`<option value="${p}" ${p===(values[key]||'')?'selected':''}>${p||'— not assessed —'}</option>`).join('') : '';
+    const val = values[key]===null||values[key]===undefined ? '' : String(values[key]).replace(/"/g,'&quot;');
     return `<div class="field ${lo?'low':''}">
-      <label for="f-${key}">${label}<span class="conf ${lo?'lo':'hi'}">${Math.round(conf*100)}% ${lo?'· review':''}</span></label>
-      ${key==='phenophase'?`<select id="f-phenophase">${opts}</select>`:`<input id="f-${key}" type="${type||'text'}" value="${values[key]||''}" ${key==='locality'?'data-hint="geocoded from text"':''}/>`}
+      <label for="f-${key}">${label}${confLabel(conf)}</label>
+      ${key==='phenophase'?`<select id="f-phenophase">${opts}</select>`:`<input id="f-${key}" type="text" autocomplete="off" value="${val}" placeholder="${key==='lat'||key==='lng'?'leave empty unless printed on the label':''}"/>`}
     </div>`;}).join('');
+  $('#extractForm').oninput=syncVerifyBtn;
 }
-const PIPELINE_STEPS=['Reading the sheet — finding the label','Extracting text (OCR + vision)','Matching species against GBIF taxonomy','Detecting phenology — flower / fruit / bud','Geocoding locality & scoring confidence'];
-function renderPipeline(done){
-  $('#pipeline').innerHTML=PIPELINE_STEPS.map((s,i)=>
-    `<div class="step ${i<done?'done':(i===done?'on':'')}"><span class="n">${i<done?'✓':i+1}</span>${s}</div>`).join('');
+function formValid(){
+  const get=id=>{const el=document.getElementById('f-'+id); return el?el.value.trim():'';};
+  const date=get('date');
+  if(!get('species')) return false;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) return false;
+  const lat=parseFloat(get('lat')), lng=parseFloat(get('lng'));
+  if(isNaN(lat)||lat<-90||lat>90) return false;
+  if(isNaN(lng)||lng<-180||lng>180) return false;
+  return true;
 }
-function runPipeline(cb){
-  const s=SAMPLES[state.sample]||SAMPLES.milkweed; let i=0; renderPipeline(0);
-  const iv=setInterval(()=>{
-    i++; renderPipeline(i);
-    if(i>=PIPELINE_STEPS.length){ clearInterval(iv);
-      // render phenology bars
-      $('#phenoBox').hidden=false;
-      $('#phenoBars').innerHTML=Object.entries(s.phen).map(([k,v])=>
-        `<div class="pheno-bar"><span style="text-transform:capitalize">${k}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.round(v*100)}%;background:${PHASE_COLORS[k]}"></span></span><span class="mono">${Math.round(v*100)}%</span></div>`).join('');
-      $('#gradcam').hidden=!$('#camToggle').checked;
-      $('#verifyBtn').disabled=false;
-      $('#labStatus').textContent='Extraction complete. Two fields are below 80% confidence (highlighted) — correct them if needed, then verify.';
-      if(cb)cb();
-    }
-  },620);
+function syncVerifyBtn(){
+  const btn=$('#verifyBtn'); if(btn) btn.disabled=!formValid();
+}
+function resetScanUI(hint){
+  state.scanResult=null;
+  $('#phenoBox').hidden=true; $('#phenoBars').innerHTML=''; $('#scanNotes').textContent='';
+  $('#verifyBtn').disabled=true; hideScanError();
+  $('#extractForm').innerHTML='';
+  $('#extractHint').textContent=hint;
+  $('#labStatus').textContent='';
+}
+/* Downscale to JPEG via canvas (also strips EXIF). Returns a data URL. */
+function prepareImageDataUrl(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{
+      try{
+        const MAX=1600; const scale=Math.min(1, MAX/Math.max(img.naturalWidth,img.naturalHeight));
+        const w=Math.max(1,Math.round(img.naturalWidth*scale)), h=Math.max(1,Math.round(img.naturalHeight*scale));
+        const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+        const ctx=cv.getContext('2d'); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,w,h);
+        ctx.drawImage(img,0,0,w,h);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/jpeg',0.85));
+      }catch(e){ URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror=()=>{ URL.revokeObjectURL(url); reject(new Error('image-decode')); };
+    img.src=url;
+  });
+}
+async function scanUpload(file){
+  if(!file || !['image/jpeg','image/png','image/webp'].includes(file.type)){
+    toast('Please choose a JPEG, PNG, or WebP image.');
+    return;
+  }
+  const previewUrl=URL.createObjectURL(file);
+  const img=$('#labImg'); img.src=previewUrl; img.hidden=false; $('#labArt').hidden=true;
+  $('#dzHint').innerHTML=`Your sheet: <strong>${file.name.replace(/</g,'&lt;')}</strong> — sending to the vision function…`;
+  resetScanUI('Scanning… no draft record exists until the vision function responds.');
+  renderScanSteps('working');
+
+  let dataUrl;
+  try{ dataUrl=await prepareImageDataUrl(file); }
+  catch(e){
+    renderScanSteps('error');
+    showScanError('That image could not be read by the browser to prepare it for upload. No fields were filled. Try a JPEG or PNG photo.');
+    $('#dzHint').innerHTML='Scan failed — see the error message. No fields were filled.';
+    return;
+  }
+
+  let resp, body=null;
+  try{
+    resp=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:dataUrl})});
+    const ct=resp.headers.get('content-type')||'';
+    if(ct.includes('application/json')) body=await resp.json().catch(()=>null);
+  }catch(e){
+    renderScanSteps('error');
+    showScanError('Could not reach the scan function at /api/scan (network error). No fields were filled. If this site is served as static files only (e.g. GitHub Pages), deploy it to Vercel or Netlify with the serverless function — see README.');
+    $('#dzHint').innerHTML='Scan failed — see the error message. No fields were filled.';
+    return;
+  }
+
+  if(!resp.ok || !body || body.status!=='ok'){
+    renderScanSteps('error');
+    let msg=(body && body.error) ? body.error
+      : ([404,405,501].includes(resp.status) ? `Scan function not found on this deployment (HTTP ${resp.status}): /api/scan is not running here. This static host cannot run serverless functions — deploy to Vercel or Netlify and set VISION_API_KEY server-side (see README). No fields were filled.`
+                           : `Scan failed with HTTP ${resp.status}. No fields were filled.`);
+    showScanError(msg);
+    $('#dzHint').innerHTML='Scan failed — see the error message. No fields were filled.';
+    return;
+  }
+
+  // Success: fill the form ONLY with what the model returned (nulls stay empty).
+  state.scanResult=body;
+  const f=body.fields||{};
+  buildForm({
+    species:f.species, date:f.collectionDate, locality:f.locality, collector:f.collector,
+    catalog:f.catalog, phenophase:f.phenophase,
+    lat:f.latitude!==null&&f.latitude!==undefined?f.latitude:'', lng:f.longitude!==null&&f.longitude!==undefined?f.longitude:''
+  }, body.confidence||{});
+  if(body.phenology){
+    $('#phenoBox').hidden=false;
+    $('#phenoBars').innerHTML=Object.entries(body.phenology).filter(([,v])=>v!==null&&v!==undefined).map(([k,v])=>
+      `<div class="pheno-bar"><span style="text-transform:capitalize">${k}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.round(v*100)}%;background:${PHASE_COLORS[k]}"></span></span><span class="mono">${Math.round(v*100)}%</span></div>`).join('');
+  }
+  if(body.notes) $('#scanNotes').textContent='Model notes: '+body.notes;
+  const missing=(f.latitude===null||f.latitude===undefined||f.longitude===null||f.longitude===undefined)
+    ? ' Coordinates were not printed on the label (the model does not estimate them) — enter latitude/longitude yourself if you want to verify this record.'
+    : '';
+  $('#extractHint').textContent='Draft record from the vision model ('+body.model+'). Check every field against the photo; “not read” means the model found nothing legible.'+missing;
+  $('#labStatus').textContent='Scan complete. Correct any field, then verify to archive.';
+  $('#dzHint').innerHTML=`Your sheet: <strong>${file.name.replace(/</g,'&lt;')}</strong> — draft record ready for your review.`;
+  renderScanSteps('done');
+  syncVerifyBtn();
 }
 
 /* ---------- map ---------- */
@@ -167,14 +241,14 @@ let mapPoints=[];
 function drawMap(){
   const cv=$('#mapCanvas'), ctx=cv.getContext('2d'); const W=cv.width,H=cv.height;
   ctx.clearRect(0,0,W,H);
-  // graticule (matches curation bbox: lat 25-55, lng -125..-60)
-  const LNG0=-125,LNG1=-60,LAT0=25,LAT1=55;
+  // graticule (matches curation bbox: lat 33-49, lng -98..-68)
+  const LNG0=-98,LNG1=-68,LAT0=33,LAT1=49;
   ctx.strokeStyle='rgba(90,100,70,.18)'; ctx.lineWidth=1;
-  for(let lng=-120;lng<=-65;lng+=10){ const x=((lng-LNG0)/(LNG1-LNG0))*W; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
-  for(let lat=30;lat<=50;lat+=5){ const y=H-((lat-LAT0)/(LAT1-LAT0))*H; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
+  for(let lng=-95;lng<=-70;lng+=5){ const x=((lng-LNG0)/(LNG1-LNG0))*W; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
+  for(let lat=35;lat<=45;lat+=5){ const y=H-((lat-LAT0)/(LAT1-LAT0))*H; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
   ctx.fillStyle='rgba(67,80,63,.8)'; ctx.font='11px IBM Plex Mono';
-  ctx.fillText('30°N',4,H-((30-LAT0)/(LAT1-LAT0))*H-4); ctx.fillText('50°N',4,H-((50-LAT0)/(LAT1-LAT0))*H-4);
-  ctx.fillText('120°W',4,H-14); ctx.fillText('65°W',W-44,H-14);
+  ctx.fillText('35°N',4,H-((35-LAT0)/(LAT1-LAT0))*H-4); ctx.fillText('45°N',4,H-((45-LAT0)/(LAT1-LAT0))*H-4);
+  ctx.fillText('95°W',4,H-14); ctx.fillText('70°W',W-44,H-14);
   const recs=filteredRecords(state.species).filter(r=>r.year<=state.year);
   mapPoints=[];
   recs.forEach(r=>{
@@ -214,6 +288,7 @@ function openDrawer(r){
        ['Institution',r.institution],['Catalog',r.catalog],confRow,['License',r.license]];
   if(r.phenophaseBasis) rows.push(['Phenophase basis', r.phenophaseBasis]);
   if(r.dataset) rows.push(['GBIF dataset', r.dataset]);
+  if(isReal && r.gbifKey) rows.push(['GBIF occurrence', `<a href="https://www.gbif.org/occurrence/${r.gbifKey}" target="_blank" rel="noopener noreferrer">gbif.org/occurrence/${r.gbifKey}</a>`]);
   rows.push(['Source', r.source]);
   const thumb = r.imageUrl ? `<p style="margin:.4rem 0"><img src="${r.imageUrl}" alt="Herbarium sheet image for ${r.species}" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%;max-height:300px;border:1px solid var(--line);border-radius:10px"/></p>` : '';
   $('#drawerBody').innerHTML = thumb + `<div class="drawer-grid">
@@ -293,22 +368,15 @@ function exportCSV(){
   toast('Darwin Core CSV exported — '+recs.length+' verified records.');
 }
 
-/* ---------- upload ---------- */
-function handleFile(file){
-  if(!file || !file.type.startsWith('image/')){ toast('Please choose an image file.'); return; }
-  const url=URL.createObjectURL(file);
-  const img=$('#labImg'); img.src=url; img.hidden=false; $('#labArt').hidden=true;
-  $('#gradcam').hidden=true; $('#phenoBox').hidden=true; $('#verifyBtn').disabled=true;
-  state.customUpload=true; state.sample=null;
-  $('#dzHint').innerHTML=`Your sheet: <strong>${file.name}</strong> — running the pipeline…`;
-  // generic extraction for uploads
-  buildForm({species:'Asclepias syriaca',date:'2026-05-18',locality:'(read from label)',collector:'(read from label)',catalog:'NEW-'+Math.floor(Math.random()*90000),phenophase:'flowering',lat:'40.00',lng:'-82.00'});
-  runPipeline(()=>{ $('#phenoBars').innerHTML=Object.entries({flowering:.88,fruiting:.06,budding:.04,vegetative:.02}).map(([k,v])=>`<div class="pheno-bar"><span style="text-transform:capitalize">${k}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.round(v*100)}%;background:${PHASE_COLORS[k]}"></span></span><span class="mono">${Math.round(v*100)}%</span></div>`).join(''); $('#phenoBox').hidden=false; $('#gradcam').hidden=!$('#camToggle').checked; });
-}
+/* ---------- upload: preview + real serverless vision scan ---------- */
+function handleFile(file){ scanUpload(file); }
 
 /* ---------- init ---------- */
 function init(){
-  renderHero(); renderSamples(); loadSample();
+  renderHero();
+  $('#labArt').innerHTML=flowerSVG('milkweed');
+  resetScanUI('No scan yet. Upload a sheet photo and the vision function will draft a record here. Fields the model could not read stay empty — fill or correct them yourself before verifying.');
+  renderScanSteps('idle');
   drawMap(); renderTrend(); drawClimate();
 
   $('#speciesSel').onchange=e=>{ state.species=e.target.value; drawMap(); renderTrend(); drawClimate(); };
@@ -339,19 +407,22 @@ function init(){
   });
   $('#drawerClose').onclick=()=>{$('#drawer').hidden=true;};
 
-  // scan lab
-  $('#runBtn').onclick=()=>{ runPipeline(()=>{ if(state.customUpload){ $('#phenoBars').innerHTML=Object.entries({flowering:.88,fruiting:.06,budding:.04,vegetative:.02}).map(([k,v])=>`<div class="pheno-bar"><span style="text-transform:capitalize">${k}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.round(v*100)}%;background:${PHASE_COLORS[k]}"></span></span><span class="mono">${Math.round(v*100)}%</span></div>`).join(''); } }); };
-  $('#camToggle').onchange=e=>{ $('#gradcam').hidden=!e.target.checked||$('#phenoBox').hidden; };
+  // scan lab: verify a model-drafted (or user-completed) record.
+  // Validation here is strict — no default/fake values are ever substituted.
   $('#verifyBtn').onclick=()=>{
-    const get=id=>{const el=document.getElementById('f-'+id); return el?el.value:'';};
-    const spName=get('species')||'Asclepias syriaca';
-    const d=(get('date')||'2026-05-18').split('-');
+    const get=id=>{const el=document.getElementById('f-'+id); return el?el.value.trim():'';};
+    if(!state.scanResult){ $('#labStatus').textContent='No scan result to verify. Upload a sheet photo first.'; return; }
+    if(!formValid()){ $('#labStatus').textContent='Cannot verify yet: scientific name, a full collection date (YYYY-MM-DD), and numeric latitude/longitude are required. Fill them from the label/photo — nothing is assumed for you.'; syncVerifyBtn(); return; }
+    const spName=get('species');
+    const d=get('date').split('-');
+    const confVals=Object.values(state.scanResult.confidence||{}).filter(v=>typeof v==='number');
+    const avgConf=confVals.length?confVals.reduce((a,b)=>a+b,0)/confVals.length:0;
     const rec={ id:'verified-'+Date.now(), species:spName, common:spName,
-      year:+(d[0]||2026), month:+(d[1]||5), day:+(d[2]||18),
-      doy:0, lat:+(get('lat')||40), lng:+(get('lng')||-82),
-      phenophase:(document.getElementById('f-phenophase')||{}).value||'flowering',
-      collector:get('collector')||'You', institution:'Pressed in Time community scan',
-      catalog:get('catalog')||'NEW', license:'CC BY 4.0', confidence:0.95, source:'Pressed in Time Scan Lab (human-verified)' };
+      year:+d[0], month:+d[1], day:+d[2],
+      doy:0, lat:parseFloat(get('lat')), lng:parseFloat(get('lng')),
+      phenophase:get('phenophase'),
+      locality:get('locality'), collector:get('collector')||'Not recorded', institution:'Pressed in Time community scan',
+      catalog:get('catalog')||'Not recorded', license:'CC BY 4.0', confidence:Math.round(avgConf*100)/100, source:'Pressed in Time Scan Lab — vision-model draft ('+state.scanResult.model+'), human-verified' };
     const dt=new Date(rec.year,rec.month-1,rec.day); rec.doy=Math.floor((dt-new Date(rec.year,0,0))/864e5);
     // file the record under its own species, not whichever the Time Machine shows
     const SCI_TO_ID={'asclepias syriaca':'milkweed','geranium maculatum':'geranium','podophyllum peltatum':'mayapple'};

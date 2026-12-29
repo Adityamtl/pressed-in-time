@@ -37,12 +37,11 @@
       <p class="honesty">An established research method, made explorable and auditable. Every point traces to a specimen, its label, a confidence score, and a human verifier.</p>
     </div>
     <div class="hero-card sheet">
-      <div class="sheet-head"><span>HERBARIUM SHEET</span><span id="heroCatalog">HERB-42190</span></div>
-      <div class="specimen-art" id="heroArt" role="img" aria-label="Pressed common milkweed specimen illustration"></div>
+      <div class="sheet-head"><span>ILLUSTRATION</span><span>original artwork — not a specimen record</span></div>
+      <div class="specimen-art" id="heroArt" role="img" aria-label="Illustration of a pressed common milkweed specimen"></div>
       <div class="sheet-label">
-        <div><strong><em>Asclepias syriaca</em> L.</strong></div>
-        <div class="mono" id="heroLabelLine">Coll. 14 May 1891 · E. W. Graves · Ohio</div>
-        <div class="sheet-foot"><span class="pin">⌖ 40.2°N 82.6°W</span><span class="badge bloom">● flowering</span></div>
+        <div><strong><em>Asclepias syriaca</em></strong> — drawn for this project</div>
+        <div class="mono">Real specimen records are in the Time Machine below — every one a GBIF record with its sheet image and citation.</div>
       </div>
     </div>
   </section>
@@ -52,35 +51,34 @@
     <div class="section-head">
       <p class="eyebrow">01 · Scan Lab</p>
       <h2>Scan. Verify. Archive.</h2>
-      <p>Upload a herbarium sheet — or use a sample — and watch the pipeline read its label, match its species, detect its phenology, and locate it. Nothing enters the archive until a human confirms it.</p>
+      <p>Upload a photo of a herbarium sheet. It is sent to a serverless vision function (<code>/api/scan</code>) that reads the visible label and assesses phenology from the structures in the photo. The API key stays on the server. If scanning is unavailable or the model cannot read the sheet, this page says so and fills in nothing. Nothing enters the archive until a human confirms the draft record.</p>
     </div>
-
-    <div class="samples" id="samples"></div>
 
     <div class="lab-grid">
       <div class="lab-left sheet">
         <div class="dropzone" id="dropzone" tabindex="0" role="button">
-          <input type="file" id="fileInput" accept="image/*" hidden/>
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" hidden/>
           <div id="labImageWrap" class="lab-image-wrap">
             <div id="labArt" class="specimen-art tall"></div>
             <img id="labImg" alt="Uploaded herbarium specimen" hidden/>
-            <div id="gradcam" class="gradcam" hidden aria-hidden="true"></div>
           </div>
-          <p class="dz-hint" id="dzHint">Drop a specimen photo here, or click to upload<br/><span>JPEG / PNG · labels and sheets work best</span></p>
+          <p class="dz-hint" id="dzHint">Drop a specimen photo here, or click to upload<br/><span>JPEG / PNG / WebP · a sharp photo of the whole sheet and label works best</span></p>
         </div>
         <div class="pipeline" id="pipeline" aria-live="polite"></div>
+        <div id="scanError" class="scan-error" role="alert" hidden></div>
       </div>
 
       <div class="lab-right">
         <div class="panel" id="extractPanel">
-          <div class="panel-head"><h3>Extracted record</h3><button class="btn small ghost" id="runBtn">↻ Run pipeline</button></div>
-          <p class="muted" id="extractHint">Run the pipeline to extract fields. Low-confidence values are flagged — edit anything before verifying.</p>
+          <div class="panel-head"><h3>Draft record — verify every field</h3></div>
+          <p class="muted" id="extractHint">No scan yet. Upload a sheet photo and the vision function will draft a record here. Fields the model could not read stay empty — fill or correct them yourself before verifying.</p>
           <form id="extractForm"></form>
           <div class="pheno-box" id="phenoBox" hidden>
-            <div class="pheno-head"><h4>Phenology</h4><label class="toggle"><input type="checkbox" id="camToggle" checked/> Grad-CAM evidence</label></div>
+            <div class="pheno-head"><h4>Phenology — as assessed by the vision model</h4></div>
             <div id="phenoBars"></div>
-            <p class="muted small">Model attends to reproductive structures; heatmap is supporting evidence, not proof.</p>
+            <p class="muted small">Estimated from reproductive structures visible in your photo. Supporting evidence only — correct the phenophase field above if you disagree.</p>
           </div>
+          <p class="muted small" id="scanNotes"></p>
           <div class="lab-actions">
             <button class="btn" id="verifyBtn" disabled>✓ Verify &amp; add to archive</button>
             <button class="btn ghost" id="exportBtn2">Export Darwin Core CSV</button>
@@ -96,7 +94,7 @@
     <div class="section-head">
       <p class="eyebrow">02 · Time Machine</p>
       <h2>Watch spring move.</h2>
-      <p>Pick a species, scrub the timeline, and see the flowering window drift earlier across the map and the calendar. Click any specimen to inspect its provenance.</p>
+      <p>Pick a species, scrub the timeline, and see the flowering window drift earlier across the map and the calendar. Click any specimen to inspect its provenance. <strong>Every point here is a real GBIF preserved-specimen record</strong> (733 records, 1880–2024, curated by <code>backend/curate_real_data.py</code>) — there is no sample or synthetic data in this archive. Each card shows the holding institution, catalog number, license, sheet image, and a link to the GBIF occurrence.</p>
     </div>
 
     <div class="tm-controls panel">
@@ -161,10 +159,10 @@
       <h2>Honest by design.</h2>
     </div>
     <div class="methods-grid">
-      <article class="panel"><h3>What’s ours, what isn’t</h3><p>Researchers have used herbarium specimens to track flowering shifts for years. Our contribution is the <strong>exploration and verification layer</strong>: specimen-level provenance, field-level confidence, Grad-CAM evidence, human verification, and instant era comparison.</p></article>
-      <article class="panel"><h3>How the numbers work</h3><p>Collection date of a flowering specimen is a <em>proxy</em> for flowering time. We fit a Theil–Sen trend of day-of-year vs. year with a bootstrap confidence interval, pre-registered minimum thresholds (≥60 flowering records, ≥5 decades), and we hide results that fail them.</p></article>
-      <article class="panel"><h3>Known biases</h3><p>Collectors over-sample near institutions and in some decades; cultivated specimens are excluded. We show counts by decade and institution, keep claims regional and species-specific, and never draw a trend from thin data.</p></article>
-      <article class="panel"><h3>Data &amp; credits</h3><p>Specimen records curated from the public GBIF occurrence archive (preserved specimens, CC0/CC BY, credited per record); taxonomy via the GBIF species-match service; spring temperatures via Open-Meteo ERA5 (1940–present). Evaluation and model details live in <code>MODEL_CARD.md</code> and <code>METHODS.md</code> in the repo.</p></article>
+      <article class="panel"><h3>What’s ours, what isn’t</h3><p>Researchers have used herbarium specimens to track flowering shifts for years. Our contribution is the <strong>exploration and verification layer</strong>: specimen-level provenance with GBIF citations, a vision-model draft that a human must verify, and instant era comparison. We do not claim a new scientific method or a trained classifier.</p></article>
+      <article class="panel"><h3>How the numbers work</h3><p>Collection date of a flowering specimen is a <em>proxy</em> for flowering time. The headline trend is a latitude-adjusted regression (day-of-year ~ year + latitude) with a bootstrap confidence interval, minimum thresholds (≥60 flowering records, ≥5 decades), and results that fail them are shown as uncertain, not hidden. Methods and limits are in <code>METHODS.md</code> in the repo.</p></article>
+      <article class="panel"><h3>Known biases</h3><p>Collectors over-sample near institutions and in some decades. Phenophase for some archive records comes from the collector’s recorded reproductive condition; for others it is a labelled season proxy (shown on each provenance card). We show counts by era, keep claims regional and species-specific, and never draw a trend from thin data.</p></article>
+      <article class="panel"><h3>Data &amp; credits</h3><p>All Time Machine specimens are real records curated from the public GBIF occurrence archive (preserved specimens with images, CC0/CC BY, cited per record via its GBIF occurrence link); spring temperatures via Open-Meteo ERA5 (1940–present). Scan Lab images are read by a serverless vision function whose key is configured server-side; when it is not configured or cannot read a sheet, the page reports the error and fills in nothing.</p></article>
     </div>
     <div class="panel export-panel">
       <h3>Reusable output</h3>
