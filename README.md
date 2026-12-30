@@ -9,8 +9,8 @@ A hackathon project (CrackleHacks 2026 · Plants theme). Upload a photo of a pre
 
 ## What it does
 
-1. **Scan Lab** — upload a specimen photo. The image is sent to a serverless function (`POST /api/scan`, in `api/` for Vercel or `netlify/functions/` for Netlify) which calls a vision model server-side and returns only what it could read from the photo: label fields with per-field confidence, and a phenology assessment from visible structures. Unreadable fields stay empty ("not read"), coordinates are returned only if printed on the label, and every failure (no key configured, model unreachable, nothing legible) is shown as an error with no invented data. A human corrects and verifies the draft before it enters the archive.
-2. **Time Machine** — choose a species, scrub from the 1890s to today. All 733 specimens are **real GBIF preserved-specimen records** (1880–2024, each with its sheet image, holding institution, catalog number, license, and a link to its GBIF occurrence). Specimens light up on the map, the bloom calendar shifts, and a trend card reports the latitude-adjusted change in days-per-decade with a bootstrap confidence interval and an evidence badge. Click any specimen for its full provenance.
+1. **Scan Lab** — upload a specimen photo. The image is sent to a serverless function (`POST /api/scan`, in `api/` for Vercel or `netlify/functions/` for Netlify) which calls a vision model server-side and returns only what it could read from the photo: label fields with per-field confidence, and a phenology assessment from visible structures. Unreadable fields stay empty ("not read"), coordinates are returned only if printed on the label, and every failure (no key configured, model unreachable, nothing legible) is shown as an error with no invented data. The endpoint is rate-limited per client IP (`SCAN_RATE_LIMIT_PER_MIN`, default 20/min → HTTP 429) with an optional Origin allowlist. A human corrects and verifies the draft; verified scans persist in the browser as **community scans** — labeled everywhere, excluded from all trend/climate calculations, and labeled in exports.
+2. **Time Machine** — choose a species, scrub from the 1890s to today. All 733 specimens are **real GBIF preserved-specimen records** (1880–2024, each with its sheet image, holding institution, catalog number, license, and a link to its GBIF occurrence). Specimens light up on the map, the bloom calendar shifts, and a trend card reports the latitude-adjusted change in days-per-decade with a bootstrap confidence interval and an evidence badge. Click any specimen for its full provenance — or use the accessible **Records in view** table below the map (keyboard/screen-reader friendly, with copyable citations).
 3. **Climate layer** — flowering dates vs. real ERA5 spring temperature anomalies, honestly limited to **1940–present** (the Open-Meteo archive start), labelled association-not-causation.
 4. **Darwin Core export** — the currently filtered records download as standard biodiversity CSV.
 
@@ -26,8 +26,8 @@ Herbarium-based phenology is established research. Our contribution is the **exp
 python -m http.server 8000
 # open http://localhost:8000
 
-# Tests for the serverless scan function (mocked model, no key needed)
-node --test lib/scan-core.test.mjs
+# Tests: serverless scan (mocked model) + stats/CSV logic (no key/network needed)
+node --test lib/scan-core.test.mjs lib/stats.test.mjs
 ```
 
 ### Enable the Scan Lab (serverless vision function)
@@ -36,8 +36,11 @@ The key is configured **server-side only** — it never appears in frontend code
 
 **Vercel:** import this repo as a new Vercel project, set environment variable
 `VISION_API_KEY` (key for an OpenAI-compatible vision API; optionally
-`VISION_API_URL` and `VISION_MODEL`, defaults in `.env.example`), and deploy.
-The function in `api/scan.mjs` serves `POST /api/scan`.
+`VISION_API_URL`, `VISION_MODEL`, `SCAN_RATE_LIMIT_PER_MIN`, and
+`SCAN_ALLOWED_ORIGINS` — defaults in `.env.example`), and deploy.
+The function in `api/scan.mjs` serves `POST /api/scan` (`vercel.json` sets its
+60s timeout). Use the Vercel URL as the submission's live demo link so judges
+get a working Scan Lab.
 
 **Netlify:** import this repo, set `VISION_API_KEY` in site environment
 variables, and deploy. `netlify.toml` publishes the static site, registers
@@ -56,15 +59,20 @@ pressed-in-time/
 ├── app.js                  # Time Machine, charts, export, Scan Lab client (fetch /api/scan)
 ├── data.js                 # GENERATED real datasets: 733 GBIF specimens + ERA5 spring anomalies
 ├── api/scan.mjs            # Vercel serverless function (POST /api/scan)
+├── vercel.json             # Vercel function timeout config
 ├── netlify/functions/scan.mjs
 ├── netlify.toml            # Netlify static publish + /api/scan redirect
-├── lib/scan-core.mjs       # shared scan logic (validation, honest errors)
-├── lib/scan-core.test.mjs  # node:test suite with mocked vision API (7 tests)
+├── lib/scan-core.mjs       # shared scan logic (validation, rate limit, honest errors)
+├── lib/scan-core.test.mjs  # node:test suite with mocked vision API (9 tests)
+├── lib/stats.js            # trend + Darwin Core CSV logic (browser + tests)
+├── lib/stats.test.mjs      # node:test suite for stats/CSV (6 tests)
 ├── backend/
 │   └── curate_real_data.py # builds data.js from live GBIF + ERA5 APIs
 ├── .env.example            # server-side config names (no secrets)
 ├── METHODS.md              # statistics, thresholds, biases, limitations
 ├── DATA.md                 # sources, filters, licenses, citations
+├── VIDEO_SCRIPT.md         # timed narration script for the demo video
+├── screenshots/            # submission screenshots (hero, scan lab, time machine, …)
 └── SUBMISSION.md           # Devpost fields + demo video beat sheet
 ```
 
