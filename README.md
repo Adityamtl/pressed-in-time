@@ -78,6 +78,8 @@ pressed-in-time/
 ├── DATA.md                 # sources, filters, licenses, citations
 ├── VIDEO_SCRIPT.md         # timed narration script for the demo video
 ├── screenshots/            # submission screenshots (hero, scan lab, time machine, …)
+├── graph.html              # Graphify interactive codebase graph (shipped copy)
+├── graphify-out/           # Graphify graph.json + GRAPH_REPORT.md (queryable)
 └── SUBMISSION.md           # Devpost fields + demo video beat sheet
 ```
 
@@ -86,12 +88,27 @@ pressed-in-time/
 - **Time Machine specimens: real GBIF records, not sample data.** 733 preserved-specimen records (Common Milkweed 265, Wild Geranium 227, Mayapple 241; Eastern North America; 1880–2024), each with a sheet image, CC0/CC BY license, holding institution, and catalog number. Every GBIF provenance card links to the record's GBIF occurrence page (`https://www.gbif.org/occurrence/<key>`). Phenophase basis per record: from the herbarium's recorded reproductive condition (220 records) or a labelled season proxy (513 records) — see `DATA.md` and `METHODS.md`.
 - **Sheet images:** each archive record stores `imageMd5` (MD5 of its original GBIF media identifier) so the app requests resized 96× thumbnails and 600× card images from GBIF's official occurrence image cache over HTTPS. If the cache fails (or for the 22 New York Botanical Garden sheets, which the cache timed out on during the audit and which therefore have no `imageMd5`), the app falls back to the original image URL (upgraded to HTTPS) and then to a neutral placeholder. Credits and licenses are unchanged. Details in `DATA.md`.
 - **Spring temperatures:** Open-Meteo historical ERA5 archive (1940–present) — daily `temperature_2m_mean` aggregated Mar–May, anomalies vs. 1991–2020.
-- **Headline trends** (latitude-adjusted, bootstrap 95% CI, GBIF flowering specimens only, deterministic seed): Milkweed −0.95 days/decade [−1.53, −0.46], n=224; Geranium −0.76 [−1.23, −0.27], n=224; Mayapple +0.43 [−0.16, +1.05], n=221 — shown as uncertain. Sensitivity cuts: direction holds but size varies (table in `METHODS.md`).
+- **Headline trends** (latitude-adjusted, bootstrap 95% CI, GBIF flowering specimens only, deterministic seed): Milkweed −0.95 days/decade [−1.53, −0.46], n=224; Geranium −0.76 [−1.23, −0.27], n=224; Mayapple +0.43 [−0.16, 1.05], n=221 — shown as uncertain. Sensitivity cuts: direction holds but size varies (table in `METHODS.md`).
 - **Artwork:** the hero sheet is a real CC0 GBIF specimen (Yale Peabody, 1892, occurrence 1038931943), not an illustration. Only the dropzone/fallback botanical motif is an original SVG, labelled as artwork.
 
 ## Tech stack
 
-Vanilla HTML/CSS/JS static frontend (zero build), Canvas map and charts, reusable serverless scan function (`api/` + `lib/`, Node ≥18 built-in `fetch`, no npm dependencies) calling an OpenAI-compatible vision API configured via server environment variables — tested default: Google Gemini `gemini-3.5-flash-lite` via the OpenAI-compatible endpoint — plus the GBIF occurrence API and Open-Meteo ERA5 archive used to build the archive.
+Vanilla HTML/CSS/JS static frontend (zero build), Canvas map and charts, reusable serverless scan function (`api/` + `lib/`, Node ≥18 built-in `fetch`, no npm dependencies) calling an OpenAI-compatible vision API configured via server environment variables — tested default: Google Gemini `gemini-3.5-flash-lite` via the OpenAI-compatible endpoint — plus the GBIF occurrence API and Open-Meteo ERA5 archive used to build the archive. Codebase knowledge graph built with **Graphify** (CrackleHacks sponsor tool; code-only local AST pass).
+
+## Codebase graph (Graphify)
+
+The repo is mapped with [Graphify](https://github.com/Graphify-Labs/graphify) (`graphifyy` on PyPI) in **code-only mode**: tree-sitter AST parsing, fully local, no LLM and no API key. Current graph: **121 nodes · 230 edges · 12 communities** (95% EXTRACTED edges), most-connected node `init()` (24 edges), then `scanImage()` (15) and `scanUpload()` (10). Open [`graph.html`](graph.html) for the interactive force-directed graph (click nodes, filter by community), or read `graphify-out/GRAPH_REPORT.md`.
+
+Regenerate after code changes:
+
+```bash
+pip install graphifyy        # or: uv tool install graphifyy
+GRAPHIFY_BACKEND=none graphify extract . --code-only
+GRAPHIFY_BACKEND=none graphify cluster-only .
+cp graphify-out/graph.html graph.html
+```
+
+Query it instead of grepping, e.g. `graphify god-nodes`, `graphify explain scanImage`, `graphify query "what connects the scan function to the stats CSV export"`. Note: the browser↔stats link goes through the `window.PITStats` namespace, which AST extraction does not resolve as a call edge — the graph is honest about that boundary rather than inventing connections.
 
 ## License
 

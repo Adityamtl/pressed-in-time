@@ -22,3 +22,14 @@ Thumbs.db
 # Local artifacts
 artifacts/
 *.log
+
+# Graphify intermediates (graph.json + GRAPH_REPORT.md in graphify-out/ are tracked;
+# the shipped interactive copy lives at repo-root graph.html)
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/manifest.json
+graphify-out/graph.html
+graphify-out/20*/
+graphify-out/memory/
+graphify-out/reflections/
+graphify-out/history.json

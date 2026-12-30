@@ -201,11 +201,19 @@
       <button class="btn" id="exportBtn">↓ Export Darwin Core CSV</button>
       <span class="muted mono" id="exportCount"></span>
     </div>
+    <div class="panel">
+      <h3>Codebase knowledge graph — built with Graphify</h3>
+      <p class="muted">This codebase is mapped with <a href="https://github.com/Graphify-Labs/graphify" target="_blank" rel="noopener noreferrer">Graphify</a> (CrackleHacks sponsor): a code-only, fully local AST pass — no LLM, no API key — that turns every file, function, and call into a queryable graph. The same graph we used to audit how the scan function connects to the stats/CSV layer.</p>
+      <p><span class="mono" id="graphStats">121 nodes · 230 edges · 12 communities · most-connected: init() (24)</span></p>
+      <p class="muted small">Every edge is tagged EXTRACTED (read directly in source) or INFERRED (resolved by Graphify). Regenerate anytime with <code>graphify extract . --code-only</code> — full details in the README.</p>
+      <a class="btn" href="graph.html" target="_blank" rel="noopener noreferrer">Open interactive graph ↗</a>
+      <a class="btn ghost" href="graphify-out/GRAPH_REPORT.md" target="_blank" rel="noopener noreferrer">Graph report</a>
+    </div>
   </section>
 
   <footer>
     <p><strong>Pressed in Time</strong> — every pressed flower is a climate data point.</p>
-    <p class="muted small">Built for CrackleHacks 2026 (Plants theme). High-school hackathon. Data: GBIF · Open-Meteo ERA5. The hero sheet is a real CC0 GBIF specimen (Yale Peabody, 1892); only the dropzone/fallback artwork is original SVG. Specimen records are credited per record.</p>
+    <p class="muted small">Built for CrackleHacks 2026 (Plants theme). High-school hackathon. Data: GBIF · Open-Meteo ERA5. Codebase graph by Graphify. The hero sheet is a real CC0 GBIF specimen (Yale Peabody, 1892); only the dropzone/fallback artwork is original SVG. Specimen records are credited per record.</p>
   </footer>
 </main>
 
