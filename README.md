@@ -35,12 +35,17 @@ node --test lib/scan-core.test.mjs lib/stats.test.mjs
 The key is configured **server-side only** — it never appears in frontend code.
 
 **Vercel:** import this repo as a new Vercel project, set environment variable
-`VISION_API_KEY` (key for an OpenAI-compatible vision API; optionally
-`VISION_API_URL`, `VISION_MODEL`, `SCAN_RATE_LIMIT_PER_MIN`, and
-`SCAN_ALLOWED_ORIGINS` — defaults in `.env.example`), and deploy.
-The function in `api/scan.mjs` serves `POST /api/scan` (`vercel.json` sets its
-60s timeout). Use the Vercel URL as the submission's live demo link so judges
-get a working Scan Lab.
+`VISION_API_KEY` (your key — never commit it), and deploy. `vercel.json`
+preconfigures the tested endpoint/model (`VISION_API_URL` =
+Google's OpenAI-compatible Gemini endpoint, `VISION_MODEL` =
+`gemini-3.5-flash-lite`) and the function's 60s timeout; override them in
+project settings if you use a different provider. Optionally set
+`SCAN_RATE_LIMIT_PER_MIN` / `SCAN_ALLOWED_ORIGINS` (see `.env.example`).
+The function in `api/scan.mjs` serves `POST /api/scan`. Use the Vercel URL as
+the submission's live demo link so judges get a working Scan Lab. The Gemini
+setup was tested live against a real 1892 herbarium sheet: the model read the
+date, locality, catalog number, and phenology in ~7s and correctly left
+coordinates null (they were not printed on the label).
 
 **Netlify:** import this repo, set `VISION_API_KEY` in site environment
 variables, and deploy. `netlify.toml` publishes the static site, registers
