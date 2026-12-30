@@ -49,8 +49,8 @@ variable name). Optionally set `SCAN_RATE_LIMIT_PER_MIN` (default 20) and
 `SCAN_ALLOWED_ORIGINS` (comma-separated; when set, requests with a missing or
 non-matching `Origin` get HTTP 403 — leave it unset to allow preview and custom domains).
 `vercel.json` sets the function's `maxDuration` to 60s; `api/scan.mjs` serves
-`POST /api/scan`. Use the Vercel URL as the submission's live demo link so judges get a
-working Scan Lab. The Gemini configuration was tested live against a real 1892 herbarium
+`POST /api/scan`. With the key set, visitors to the deployed site get a working Scan Lab.
+The Gemini configuration was tested live against a real 1892 herbarium
 sheet: the model read the date, locality, catalog number, and phenology in ~7s and
 correctly left coordinates null (they were not printed on the label).
 
@@ -79,11 +79,9 @@ pressed-in-time/
 ├── .env.example            # server-side config names (no secrets)
 ├── METHODS.md              # statistics, thresholds, biases, limitations
 ├── DATA.md                 # sources, filters, licenses, citations
-├── VIDEO_SCRIPT.md         # timed narration script for the demo video
-├── screenshots/            # submission screenshots (hero, scan lab, time machine, …)
 ├── graph.html              # Graphify interactive codebase graph (shipped copy)
 ├── graphify-out/           # Graphify graph.json + GRAPH_REPORT.md (queryable)
-└── SUBMISSION.md           # Devpost fields + demo video beat sheet
+└── LICENSE                 # MIT
 ```
 
 ## Data & credits
