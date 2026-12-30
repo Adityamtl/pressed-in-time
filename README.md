@@ -4,8 +4,10 @@
 
 A hackathon project (CrackleHacks 2026 · Plants theme). Upload a photo of a pressed herbarium specimen and a serverless vision function drafts a record from its label for you to verify; then explore a century of real flowering records and watch spring shift earlier.
 
-- **Live demo (Time Machine + climate + export, static mirror):** https://adityamtl.github.io/pressed-in-time/ (GitHub Pages)
-- **Full demo (with Scan Lab):** deploy this repo to Vercel or Netlify (below) and use that URL for judging. GitHub Pages is static-only and cannot run the serverless scan function, so on that mirror the Scan Lab shows an honest "not available here" error and fills in nothing.
+- **Live demo (Vercel, all features incl. Scan Lab):** https://pressed-in-time-two.vercel.app/
+- **Static mirror (GitHub Pages):** https://adityamtl.github.io/pressed-in-time/ — Time Machine, climate, export and the Graphify graph work there; Scan Lab is unavailable on static hosts by design and says so honestly.
+- **Demo video (2:31):** https://youtu.be/nu2c5wxhHis
+- **Interactive codebase graph (Graphify):** https://pressed-in-time-two.vercel.app/graph.html
 
 ## What it does
 
@@ -35,9 +37,10 @@ npm test
 
 The key is configured **server-side only** — it never appears in frontend code.
 
-**Vercel:** import this repo as a new Vercel project (no build step, framework "Other"),
-set the environment variable `VISION_API_KEY` (your Google AI Studio / Gemini key for the
-default configuration — never commit it), and deploy. The tested endpoint and model are
+**Vercel:** this repo is deployed at https://pressed-in-time-two.vercel.app/ (import as a
+new Vercel project, no build step, framework "Other"; set the environment variable
+`VISION_API_KEY` — your Google AI Studio / Gemini key for the default configuration, never
+commit it — and deploy). The tested endpoint and model are
 the defaults **in code and in `vercel.json`** (`VISION_API_URL` = Google's
 OpenAI-compatible Gemini endpoint, `VISION_MODEL` = `gemini-3.5-flash-lite`), so setting
 only the key is enough; override `VISION_API_URL` / `VISION_MODEL` in project settings if
