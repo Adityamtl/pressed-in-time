@@ -1,7 +1,7 @@
 # Data — sources, filters, licenses
 
 ## Are the Time Machine records real or sample data?
-**Real.** Every one of the 733 Time Machine records is a real GBIF preserved-specimen occurrence with a real collection date, coordinates, collector/institution metadata, license, and sheet image URL. There is no synthetic or sample data in the Time Machine archive. (The only artwork on the site is the labelled hero/dropzone illustration, which is not presented as a record, and Scan Lab drafts — which come from the user's own uploaded photo or not at all.)
+**Real.** Every one of the 733 archived Time Machine records is a real GBIF preserved-specimen occurrence with a real collection date, coordinates, collector/institution metadata, license, and sheet image URL. There is no synthetic or sample data in the Time Machine archive. The hero sheet is itself a real CC0 GBIF specimen (Yale Peabody, 1892, occurrence 1038931943). Only the dropzone/fallback botanical motif is original SVG artwork, and it is not presented as a record. Scan Lab drafts come from the user's own uploaded photo or not at all. Verified Scan Lab records are clearly labeled **community scans** in the map, table, cards, and exports, and are excluded from every statistical calculation.
 
 ## Live sources used to build `data.js`
 | Source | Use | Access |
@@ -21,13 +21,13 @@
 ## Hero datasets (curated 2026-12-30; study region lat 33–49, lng −98…−68)
 | Species | Records | Flowering | Span | Early (<1930) vs late (≥1990) mean DOY | Latitude-adjusted slope |
 |---|---|---|---|---|---|
-| *Asclepias syriaca* (Common Milkweed) | 265 | 224 | 1883–2024 | 201.1 → 190.1 (**−11.0 days**) | **−0.95 d/decade**, 95% CI [−1.61, −0.47] |
-| *Geranium maculatum* (Wild Geranium) | 227 | 224 | 1884–2024 | 144.9 → 135.8 (**−9.1 days**) | **−0.76 d/decade**, 95% CI [−1.22, −0.33] |
-| *Podophyllum peltatum* (Mayapple) | 241 | 221 | 1880–2024 | 133.6 → 136.0 (+2.4 days) | +0.43 d/decade, 95% CI [−0.09, +1.04] — **uncertain; shown as such** |
+| *Asclepias syriaca* (Common Milkweed) | 265 | 224 | 1883–2024 | 201.1 → 190.1 (**−11.0 days**) | **−0.95 d/decade**, 95% CI [−1.53, −0.46] |
+| *Geranium maculatum* (Wild Geranium) | 227 | 224 | 1884–2024 | 144.9 → 135.8 (**−9.1 days**) | **−0.76 d/decade**, 95% CI [−1.23, −0.27] |
+| *Podophyllum peltatum* (Mayapple) | 241 | 221 | 1880–2024 | 133.6 → 136.0 (+2.4 days) | +0.43 d/decade, 95% CI [-0.16, 1.05] - **uncertain; shown as such** |
 
 733 specimens total, every one with a sheet image. Latitude adjustment matters: northern populations flower several days later per degree, and raw trends are diluted by where collectors went. Mayapple's curated sample shows no clear adjusted trend — the app displays its evidence badge as “uncertain” rather than hiding it.
 
-Every record carries its institution, catalog number, collector, license, GBIF dataset name, sheet image URL, and phenophase basis.
+Every record carries its institution, catalog number, collector, license, GBIF dataset name, sheet image URL, and phenophase basis. Each record also stores `imageMd5`, the MD5 of its original GBIF media identifier (711 of 733 records; omitted for the 22 New York Botanical Garden sheets), so the app can request a resized HTTPS copy from GBIF's official occurrence image cache (`https://api.gbif.org/v1/image/cache/{96x|600x}/occurrence/{gbifKey}/media/{imageMd5}`). If the cache fails, the app falls back to the original URL (upgraded to HTTPS for legacy `http://` origins) and then to a neutral placeholder. NYBG's multi-MB originals timed out in GBIF's cache during the 2026-12-30 audit, so those 22 load directly over HTTPS. At that audit 688 of 711 cached 96× thumbnails responded successfully; the rest used the fallback path. Resizing changes only delivery, not the source image, credit, or license.
 
 ## Phenophase — read this
 GBIF's `reproductiveCondition` is present on only some records. Per record, the app stores and displays the basis:
@@ -43,7 +43,7 @@ Every provenance card links to the record on GBIF: `https://www.gbif.org/occurre
 Real ERA5 daily `temperature_2m_mean` for a regional centroid (41°N, 80°W), aggregated over Mar–May per year, 1940–2024 (85 years), expressed as anomalies vs. the 1991–2020 baseline. The archive does not extend before 1940; the UI labels the chart 1940–present.
 
 ## Licenses & attribution
-Occurrence data and images remain under their original CC0/CC BY terms; each specimen card names the institution/dataset and license and links to its GBIF occurrence page so credit travels with the record. The hero/dropzone illustrations are original SVGs under the project MIT license and are labelled as artwork.
+Occurrence data and images remain under their original CC0/CC BY terms; each GBIF specimen card names the institution/dataset and license and links to its GBIF occurrence page so credit travels with the record. Image resizing via GBIF's official occurrence image cache does not change those terms. The hero sheet is a real CC0 GBIF specimen (Yale Peabody, occurrence 1038931943), not an illustration. Only the dropzone/fallback botanical motif is an original SVG under the project MIT license, labelled as artwork. Community scans are user-submitted drafts saved in the browser only; they are marked “Not specified (community scan)” for license and carry no GBIF link.
 
 ## Privacy / sensitivity
 Uploaded photos are downscaled and re-encoded in the browser (canvas JPEG), which strips EXIF metadata before upload to the scan function. Coordinates for sensitive taxa should be coarsened before republication.

@@ -13,6 +13,7 @@ import { scanImage } from '../lib/scan-core.mjs';
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
     res.status(405).json({ status: 'error', code: 'method_not_allowed', error: 'Use POST with a JSON body {"image": dataUrl}.' });
     return;
   }

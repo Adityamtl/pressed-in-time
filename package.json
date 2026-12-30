@@ -2,5 +2,8 @@
   "name": "pressed-in-time",
   "private": true,
   "type": "module",
-  "description": "Static frontend + serverless vision scan function. No dependencies; run tests with: node --test lib/scan-core.test.mjs"
+  "description": "Static frontend + serverless vision scan function. No dependencies; run tests with: node --test lib/scan-core.test.mjs lib/stats.test.mjs",
+  "scripts": {
+    "test": "node --test lib/scan-core.test.mjs lib/stats.test.mjs"
+  }
 }

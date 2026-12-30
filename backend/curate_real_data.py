@@ -2,22 +2,30 @@
 
 Honesty rules (see METHODS.md / DATA.md):
 - Only preserved specimens with images, precise dates, coordinates in
-  Eastern North America (lat 25-55, lng -125..-60), US/CA, CC0/CC BY license.
+  the study region Eastern North America (lat 33-49, lng -98..-68), US/CA,
+  CC0/CC BY license.
 - Phenophase: taken from GBIF `reproductiveCondition` when present
   (basis "GBIF reproductiveCondition"). When absent, phenophase is assigned
   by collection-season proxy (basis "season proxy, species flowering window")
   and labelled as such per record — never silently presented as observed.
 - Era-bucketed sampling (20-year buckets) so the archive spans the 1880s-2020s.
+- Each sheet image gets `imageMd5` (MD5 of the original GBIF media identifier)
+  so the app can request a resized copy from GBIF's official occurrence image
+  cache over HTTPS. NYBG originals are excluded from the cache because GBIF's
+  cache times out on them; the app loads those directly over HTTPS instead.
 - Also pulls REAL spring temperatures from Open-Meteo ERA5 (1940-present,
-  daily mean_temperature_2m aggregated Mar-May, anomaly vs 1991-2020).
+  daily temperature_2m_mean aggregated Mar-May, anomaly vs 1991-2020).
 
 Usage:  python curate_real_data.py [--per-era 14] [--out ../data.js]
 """
 from __future__ import annotations
-import argparse, datetime, json, statistics, urllib.parse, urllib.request
+import argparse, datetime, hashlib, json, statistics, urllib.parse, urllib.request
 
 GBIF = "https://api.gbif.org/v1/occurrence/search"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
+# GBIF's image cache times out fetching these multi-MB originals (HTTP 504);
+# their own server supports HTTPS directly, so let the browser fetch them.
+CACHE_SKIP_HOSTS = {"sweetgum.nybg.org"}
 
 SPECIES = [
     {"id": "milkweed", "common": "Common Milkweed", "scientific": "Asclepias syriaca",
@@ -101,9 +109,10 @@ def fetch_species(sp: dict, per_era: int) -> list[dict]:
                 continue
             phenophase, basis = parsed
             media = (r.get("media") or [{}])[0]
+            image_url = (media.get("identifier") or "")[:300]
             doy = datetime.date(y, mo, d).timetuple().tm_yday
             seen.add(oid)
-            out.append({
+            row = {
                 "id": oid if len(oid) < 80 else str(r.get("key", "")),
                 "species": sp["scientific"], "common": sp["common"],
                 "year": y, "month": mo, "day": d, "doy": doy,
@@ -115,11 +124,14 @@ def fetch_species(sp: dict, per_era: int) -> list[dict]:
                 "catalog": (r.get("catalogNumber") or str(r.get("key", "")))[:40],
                 "locality": (r.get("locality") or r.get("stateProvince") or "")[:60],
                 "license": "CC0" if "zero" in (r.get("license") or "").lower() else "CC BY",
-                "confidence": 0.9,
                 "source": "GBIF preserved specimen (real record)",
-                "imageUrl": (media.get("identifier") or "")[:300],
+                "imageUrl": image_url,
                 "gbifKey": r.get("key"),
-            })
+            }
+            host = (urllib.parse.urlparse(image_url).hostname or "").lower()
+            if image_url and host not in CACHE_SKIP_HOSTS:
+                row["imageMd5"] = hashlib.md5(image_url.encode("utf-8")).hexdigest()
+            out.append(row)
             if phenophase == "flowering":
                 picked += 1
     out.sort(key=lambda x: x["year"])
@@ -128,7 +140,8 @@ def fetch_species(sp: dict, per_era: int) -> list[dict]:
 
 def fetch_temps() -> list[dict]:
     """Real ERA5 spring (Mar-May) mean temperature anomaly, 1940-present,
-    centroid of the study region (41N, -80). Baseline 1991-2020."""
+    centroid of the study region (41N, -80). Baseline 1991-2020.
+    Uses daily temperature_2m_mean from Open-Meteo's historical archive."""
     params = {
         "latitude": "41.0", "longitude": "-80.0",
         "start_date": "1940-01-01", "end_date": "2024-12-31",
