@@ -13,14 +13,16 @@ export async function handler(event) {
   }
   let payload = null;
   try { payload = JSON.parse(event.body || 'null'); } catch { payload = null; }
-  const { status, body } = await scanImage(payload || {}, process.env);
+  const forwarded = String((event.headers && event.headers['x-forwarded-for']) || '').split(',')[0].trim();
+  const { status, body } = await scanImage(payload || {}, process.env, fetch, {
+    ip: forwarded || 'unknown',
+    origin: (event.headers && event.headers.origin) || '',
+  });
   return jsonResponse(status, body);
 }
 
 function jsonResponse(statusCode, body) {
-  return {
-    statusCode,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  };
+  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  if (body.code === 'rate_limited' && body.retryAfterSec) headers['Retry-After'] = String(body.retryAfterSec);
+  return { statusCode, headers, body: JSON.stringify(body) };
 }
