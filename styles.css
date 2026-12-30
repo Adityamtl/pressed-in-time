@@ -88,6 +88,18 @@ input[type=range]{width:100%;accent-color:var(--moss);height:28px}
 .legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.75rem;margin:.6rem 0;color:var(--ink2)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:.3rem;vertical-align:middle}
 .dot.bloom{background:var(--coral)} .dot.fruit{background:var(--amber)} .dot.bud{background:#b48ac2} .dot.veg{background:var(--sage)}
+.dot.community-ring{background:transparent;border:2px solid var(--ink);width:8px;height:8px}
+.badge.community{border-color:var(--amber);color:#75550d;background:#fdf6e3;font-weight:600}
+.hero-specimen-img{width:100%;height:340px;object-fit:cover;object-position:65% 25%;display:block;border-radius:8px;border:1px solid var(--line)}
+.records-panel{margin-top:1.4rem}
+.records-wrap{overflow-x:auto;margin-top:.8rem}
+.records-table{border-collapse:collapse;width:100%;min-width:780px;font-size:.88rem}
+.records-table th{text-align:left;font-family:"IBM Plex Mono",monospace;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);padding:.5rem .6rem;border-bottom:2px solid var(--line)}
+.records-table td{padding:.55rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+.records-table tbody tr:hover{background:rgba(246,240,227,.7)}
+.rec-thumb{width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+.rec-actions{white-space:nowrap}
+.records-table button:focus-visible,.records-table a:focus-visible{outline:3px solid var(--moss);outline-offset:2px}
 .side-col{display:flex;flex-direction:column;gap:1.4rem}
 .trend-big{font-family:"Fraunces",serif;font-size:1.7rem;color:var(--moss-d)}
 .era-compare{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin:.8rem 0}

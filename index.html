@@ -17,6 +17,7 @@
     <a href="#scan">Scan Lab</a>
     <a href="#time">Time Machine</a>
     <a href="#climate">Climate</a>
+    <a href="#impact">Impact</a>
     <a href="#methods">Methods</a>
     <a class="btn small" href="#scan">Scan a specimen</a>
   </nav>
@@ -37,11 +38,12 @@
       <p class="honesty">An established research method, made explorable and auditable. Every point traces to a specimen, its label, a confidence score, and a human verifier.</p>
     </div>
     <div class="hero-card sheet">
-      <div class="sheet-head"><span>ILLUSTRATION</span><span>original artwork — not a specimen record</span></div>
-      <div class="specimen-art" id="heroArt" role="img" aria-label="Illustration of a pressed common milkweed specimen"></div>
+      <div class="sheet-head"><span>REAL SPECIMEN · CC0</span><span id="heroCatalog">GBIF occurrence 1038931943</span></div>
+      <div class="specimen-art" id="heroArt" role="img" aria-label="Herbarium sheet of Asclepias syriaca collected 20 July 1892"></div>
       <div class="sheet-label">
-        <div><strong><em>Asclepias syriaca</em></strong> — drawn for this project</div>
-        <div class="mono">Real specimen records are in the Time Machine below — every one a GBIF record with its sheet image and citation.</div>
+        <div><strong><em>Asclepias syriaca</em></strong> — Common Milkweed, flowering</div>
+        <div class="mono" id="heroLabelLine">Collected 20 Jul 1892 · Mary F. Starmer · Connecticut · Yale Peabody (YPM)</div>
+        <div class="sheet-foot"><span id="heroMetaLine">CC0 · phenophase: flowering (season proxy — see its provenance card)</span><a id="heroGbifLink" href="https://www.gbif.org/occurrence/1038931943" target="_blank" rel="noopener noreferrer">View on GBIF ↗</a></div>
       </div>
     </div>
   </section>
@@ -116,8 +118,8 @@
       <div class="panel map-panel">
         <div class="panel-head"><h3>Specimen map</h3><span class="muted mono" id="mapCount"></span></div>
         <canvas id="mapCanvas" width="880" height="520" tabindex="0" aria-label="Map of specimen collection locations"></canvas>
-        <div class="legend mono"><span><i class="dot bloom"></i>flowering</span><span><i class="dot fruit"></i>fruiting</span><span><i class="dot bud"></i>budding</span><span><i class="dot veg"></i>vegetative</span></div>
-        <p class="muted small">Click or tap a point to open its evidence card. Points shown are those collected up to the selected year.</p>
+        <div class="legend mono"><span><i class="dot bloom"></i>flowering</span><span><i class="dot fruit"></i>fruiting</span><span><i class="dot bud"></i>budding</span><span><i class="dot veg"></i>vegetative</span><span><i class="dot community-ring"></i>community scan (dark ring — excluded from trends)</span></div>
+        <p class="muted small">Click or tap a point to open its evidence card. Points shown are those collected up to the selected year. Prefer a table? See “Records in view” below.</p>
       </div>
 
       <div class="side-col">
@@ -137,6 +139,19 @@
       <div class="panel-head"><h3>Provenance — one specimen, fully traceable</h3><button class="btn small ghost" id="drawerClose">Close ✕</button></div>
       <div id="drawerBody"></div>
     </div>
+
+    <div class="panel records-panel">
+      <div class="panel-head"><h3>Records in view</h3><span class="muted mono" id="recordsCount"></span></div>
+      <p class="muted small">Keyboard- and screen-reader-friendly version of the map above: the same records, as a table. “View” opens the provenance card; “Copy citation” copies a ready-to-cite reference. Community scans (from the Scan Lab) are labeled and are <strong>excluded from all trend and climate calculations</strong>.</p>
+      <div class="records-wrap">
+        <table class="records-table">
+          <caption class="muted small" style="text-align:left">Specimens matching the current species, phenophase, and year filters (collected up to the selected year).</caption>
+          <thead><tr><th scope="col">Sheet</th><th scope="col">Specimen &amp; date</th><th scope="col">Place</th><th scope="col">Phenophase</th><th scope="col">Source</th><th scope="col">Actions</th></tr></thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+      </div>
+      <button class="btn small ghost" id="recordsShowAll" hidden>Show more records</button>
+    </div>
   </section>
 
   <!-- CLIMATE -->
@@ -152,21 +167,35 @@
     </div>
   </section>
 
+  <!-- IMPACT -->
+  <section id="impact" class="section">
+    <div class="section-head">
+      <p class="eyebrow">04 · Impact &amp; sustainability</p>
+      <h2>Built to be used — and to last.</h2>
+      <p>Real herbarium data is public infrastructure. This project makes it explorable for students, citable for researchers, and cheap to keep running.</p>
+    </div>
+    <div class="methods-grid">
+      <article class="panel"><h3>For students &amp; classrooms</h3><p>No account, no install: scrub a century of real specimens, compare eras, and download the same records as Darwin Core CSV for class projects. Every point is inspectable down to its sheet image and GBIF page, so students learn both the science and how to check a claim.</p></article>
+      <article class="panel"><h3>For herbaria &amp; researchers</h3><p>Each record carries its institution, catalog number, license, and GBIF occurrence link. Community scans from the Scan Lab are stored separately, labeled in exports, and excluded from every trend calculation — unverified uploads can never pollute a published result.</p></article>
+      <article class="panel"><h3>Why it lasts</h3><p>A static site plus one small serverless function runs on free tiers with no database and no lock-in. Data is regenerable anytime from public APIs with <code>backend/curate_real_data.py</code>, the code is MIT-licensed, and if the scan key is ever removed the archive still serves — the Scan Lab simply reports that honestly.</p></article>
+    </div>
+  </section>
+
   <!-- METHODS -->
   <section id="methods" class="section">
     <div class="section-head">
-      <p class="eyebrow">04 · Methods &amp; limits</p>
+      <p class="eyebrow">05 · Methods &amp; limits</p>
       <h2>Honest by design.</h2>
     </div>
     <div class="methods-grid">
       <article class="panel"><h3>What’s ours, what isn’t</h3><p>Researchers have used herbarium specimens to track flowering shifts for years. Our contribution is the <strong>exploration and verification layer</strong>: specimen-level provenance with GBIF citations, a vision-model draft that a human must verify, and instant era comparison. We do not claim a new scientific method or a trained classifier.</p></article>
       <article class="panel"><h3>How the numbers work</h3><p>Collection date of a flowering specimen is a <em>proxy</em> for flowering time. The headline trend is a latitude-adjusted regression (day-of-year ~ year + latitude) with a bootstrap confidence interval, minimum thresholds (≥60 flowering records, ≥5 decades), and results that fail them are shown as uncertain, not hidden. Methods and limits are in <code>METHODS.md</code> in the repo.</p></article>
-      <article class="panel"><h3>Known biases</h3><p>Collectors over-sample near institutions and in some decades. Phenophase for some archive records comes from the collector’s recorded reproductive condition; for others it is a labelled season proxy (shown on each provenance card). We show counts by era, keep claims regional and species-specific, and never draw a trend from thin data.</p></article>
+      <article class="panel"><h3>Known biases</h3><p>Collectors over-sample near institutions and in some decades. Phenophase for some archive records comes from the collector’s recorded reproductive condition; for others it is a labelled season proxy (shown on each provenance card). Sensitivity check: across those phenophase-basis cuts the <strong>direction holds but size varies</strong> (Milkweed −0.95 all / −1.17 condition-only / −0.86 proxy-only days/decade; Geranium −0.76 / −1.32 / −0.63; Mayapple uncertain in every cut — see <code>METHODS.md</code>). We show counts by era, keep claims regional and species-specific, and never draw a trend from thin data.</p></article>
       <article class="panel"><h3>Data &amp; credits</h3><p>All Time Machine specimens are real records curated from the public GBIF occurrence archive (preserved specimens with images, CC0/CC BY, cited per record via its GBIF occurrence link); spring temperatures via Open-Meteo ERA5 (1940–present). Scan Lab images are read by a serverless vision function whose key is configured server-side; when it is not configured or cannot read a sheet, the page reports the error and fills in nothing.</p></article>
     </div>
     <div class="panel export-panel">
       <h3>Reusable output</h3>
-      <p class="muted">Export the currently filtered, verified records as Darwin Core CSV — the standard biodiversity interchange format — so museums and researchers can reuse them.</p>
+      <p class="muted">Export the currently filtered records as Darwin Core CSV — the standard biodiversity interchange format — so museums and researchers can reuse them. GBIF records and community scans are labeled in separate <code>recordOrigin</code> rows, so the two never get confused.</p>
       <button class="btn" id="exportBtn">↓ Export Darwin Core CSV</button>
       <span class="muted mono" id="exportCount"></span>
     </div>
@@ -180,6 +209,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="data.js"></script>
+<script src="lib/stats.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

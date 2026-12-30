@@ -34,6 +34,31 @@ function flowerSVG(kind){
 /* ---------- state ---------- */
 const state={ species:'milkweed', phase:'flowering', year:1890, playing:false, verified:{}, scanResult:null };
 const datasets = JSON.parse(JSON.stringify(window.PIT.DATASETS)); // mutable copy (verified additions)
+const SCI_TO_ID={'asclepias syriaca':'milkweed','geranium maculatum':'geranium','podophyllum peltatum':'mayapple'};
+
+/* Community scans (Scan Lab) persist in this browser only. They are labeled
+   everywhere, included in the map/table/exports, and EXCLUDED from all trend,
+   era, bloom-calendar, and climate calculations (see gbifOnly). */
+const LS_KEY='pressed-in-time:community-scans:v1';
+function saveCommunityScans(){
+  try{
+    const mine=Object.values(datasets).flat().filter(r=>r.origin==='community');
+    localStorage.setItem(LS_KEY, JSON.stringify(mine));
+  }catch(e){ /* storage unavailable (private mode) — scans still work for this session */ }
+}
+function loadCommunityScans(){
+  let saved=[];
+  try{ saved=JSON.parse(localStorage.getItem(LS_KEY)||'[]'); }catch(e){ saved=[]; }
+  if(!Array.isArray(saved)) return;
+  for(const rec of saved){
+    if(!rec || !rec.id || rec.origin!=='community') continue;
+    const key=Object.keys(SCI_TO_ID).find(k=>String(rec.species||'').toLowerCase().includes(k));
+    const targetId=(rec.targetId && datasets[rec.targetId]) ? rec.targetId : (key ? SCI_TO_ID[key] : 'milkweed');
+    if(!datasets[targetId] || datasets[targetId].some(r=>r.id===rec.id)) continue;
+    datasets[targetId].push(rec);
+  }
+}
+loadCommunityScans();
 
 /* ---------- helpers ---------- */
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),3400); }
@@ -50,36 +75,42 @@ function linReg(xs,ys){
   let num=0,den=0; for(let i=0;i<n;i++){num+=(xs[i]-mx)*(ys[i]-my); den+=(xs[i]-mx)**2;}
   const slope=den?num/den:0; return {slope, intercept:my-slope*mx};
 }
-/* Latitude-adjusted trend: OLS of DOY ~ year + latitude.
-   Northern specimens flower later; without this term, latitudinal sampling
-   drift masquerades as (or hides) a temporal shift. Returns days/decade. */
-function adjSlope(recs){
-  const A=[[0,0,0],[0,0,0],[0,0,0]], b=[0,0,0];
-  for(const r of recs){ const x=[1,r.year,r.lat]; for(let i=0;i<3;i++){ b[i]+=x[i]*r.doy; for(let j=0;j<3;j++) A[i][j]+=x[i]*x[j]; } }
-  const M=A.map((row,i)=>[...row,b[i]]);
-  for(let c=0;c<3;c++){
-    let p=c; for(let i=c;i<3;i++) if(Math.abs(M[i][c])>Math.abs(M[p][c])) p=i;
-    const tmp=M[c]; M[c]=M[p]; M[p]=tmp;
-    const d0=M[c][c]||1e-9; for(let j=c;j<4;j++) M[c][j]/=d0;
-    for(let i=0;i<3;i++){ if(i===c) continue; const f=M[i][c]; for(let j=c;j<4;j++) M[i][j]-=f*M[c][j]; }
-  }
-  return {perDecade:M[1][3]*10, perLat:M[2][3]};
-}
-function bootAdjCI(recs, B){
-  B=B||150; const ts=[]; const n=recs.length; if(n<20) return [NaN,NaN];
-  let seed=987654; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648; return seed/2147483648;};
-  for(let b=0;b<B;b++){ const sm=[]; for(let i=0;i<n;i++) sm.push(recs[Math.floor(rnd()*n)]); ts.push(adjSlope(sm).perDecade); }
-  ts.sort((a,b)=>a-b); return [ts[Math.floor(.025*ts.length)], ts[Math.floor(.975*ts.length)]];
+/* Trend + CSV logic lives in lib/stats.js (window.PITStats, unit-tested). */
+const PITStats=window.PITStats;
+function adjSlope(recs){ return PITStats.adjSlope(recs); }
+function bootAdjCI(recs, B){ return PITStats.bootAdjCI(recs, B); }
+function isCommunity(r){ return PITStats.isCommunity(r); }
+function gbifOnly(recs){ return recs.filter(r=>!isCommunity(r)); }
+function escHtml(s){
+  return String(s===null||s===undefined?'':s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 /* ---------- hero / proof ---------- */
+const HERO_GBIF_KEY=1038931943; // real CC0 Common Milkweed sheet in the archive (Yale Peabody, 1892, HTTPS image)
 function renderHero(){
-  $('#heroArt').innerHTML=flowerSVG('milkweed');
-  const gbifTotal=Object.values(datasets).flat().filter(r=>(r.source||'').includes('GBIF')).length;
+  // Hero = the actual CC0 GBIF specimen sheet, bound to its real metadata.
+  const heroRec=(datasets.milkweed||[]).find(r=>r.gbifKey===HERO_GBIF_KEY)
+    || (window.PIT.DATASETS.milkweed||[]).find(r=>r.gbifKey===HERO_GBIF_KEY);
+  if(heroRec && heroRec.imageUrl){
+    $('#heroArt').innerHTML=`<img class="hero-specimen-img" src="${escHtml(heroRec.imageUrl)}" alt="Herbarium sheet of ${escHtml(heroRec.species)} collected ${heroRec.day} ${MONTHS[(heroRec.month||1)-1]} ${heroRec.year} at ${escHtml(heroRec.locality||'')} (real GBIF specimen, ${escHtml(heroRec.license)})" referrerpolicy="no-referrer"/>`;
+    const himg=$('#heroArt img');
+    if(himg) himg.addEventListener('error',()=>{ $('#heroArt').innerHTML=flowerSVG('milkweed'); });
+    $('#heroCatalog').textContent=heroRec.institution+' '+heroRec.catalog;
+    $('#heroLabelLine').textContent=`Collected ${fmtDate(heroRec)} · ${heroRec.collector} · ${heroRec.locality||''} · ${heroRec.lat}°N ${Math.abs(heroRec.lng)}°W`;
+    const meta=$('#heroMetaLine');
+    if(meta) meta.textContent=`${heroRec.dataset||heroRec.institution} · ${heroRec.license} · phenophase: ${heroRec.phenophase} (${heroRec.phenophaseBasis||'as recorded'})`;
+    const link=$('#heroGbifLink');
+    if(link) link.href='https://www.gbif.org/occurrence/'+heroRec.gbifKey;
+  } else {
+    $('#heroArt').innerHTML=flowerSVG('milkweed');
+  }
+  const gbifTotal=Object.values(datasets).flat().filter(r=>!isCommunity(r)).length; // GBIF count excludes community scans
   const years=[...Object.values(datasets).flatMap(d=>d.map(r=>r.year))];
   $('#proofStrip').innerHTML=
     `<span><b>${gbifTotal}</b> real GBIF specimens</span><span><b>${Object.keys(window.PIT.SPECIES).length}</b> species</span>
-     <span><b>${Math.min(...years)}–${Math.max(...years)}</b>1890s → today</span><span><b>Every record</b> cited to its GBIF occurrence</span>`;
+     <span><b>${Math.min(...years)}–${Math.max(...years)}</b> 1890s → today</span><span><b>Every record</b> cited to its GBIF occurrence</span>`;
   $('#speciesSel').innerHTML=Object.values(window.PIT.SPECIES).map(s=>`<option value="${s.id}"${s.id===state.species?' selected':''}>${s.common} — ${s.scientific}</option>`).join('');
   $('#speciesSel').value=state.species;
 }
@@ -256,15 +287,18 @@ function drawMap(){
     const fresh = r.year>state.year-25;
     ctx.beginPath(); ctx.arc(x,y,fresh?5:3.4,0,7);
     ctx.fillStyle=PHASE_COLORS[r.phenophase]||'#888'; ctx.globalAlpha=fresh?0.95:0.55; ctx.fill(); ctx.globalAlpha=1;
+    if(isCommunity(r)){ ctx.beginPath(); ctx.arc(x,y,7.5,0,7); ctx.strokeStyle='#1e2b1f'; ctx.lineWidth=2; ctx.stroke(); }
     if(fresh){ ctx.beginPath(); ctx.arc(x,y,9,0,7); ctx.strokeStyle=PHASE_COLORS[r.phenophase]; ctx.globalAlpha=.35; ctx.stroke(); ctx.globalAlpha=1; }
     mapPoints.push({x,y,r});
   });
   $('#mapCount').textContent=recs.length+' specimens ≤ '+state.year;
   drawBloomCal(recs);
+  scheduleRecordsTable();
 }
 function bloomForYear(){
-  const recs=filteredRecords(state.species).filter(r=>Math.abs(r.year-state.year)<=10);
-  return recs;
+  // Bloom calendar is a calculation over the archive: GBIF records only.
+  // Community scans appear on the map/table but never in calculations.
+  return gbifOnly(filteredRecords(state.species).filter(r=>Math.abs(r.year-state.year)<=10));
 }
 function drawBloomCal(allUpTo){
   const recs=bloomForYear(); const counts=new Array(12).fill(0);
@@ -276,36 +310,99 @@ function drawBloomCal(allUpTo){
   $('#bloomNote').textContent = recs.length? `${recs.length} specimens within ±10 years of ${state.year}.` : 'No specimens in this window — try another year.';
 }
 
+/* ---------- accessible records table (keyboard/screen-reader equivalent of the map) ---------- */
+let recordsShown=50, recordsTimer=null;
+function recordsInView(){
+  return filteredRecords(state.species).filter(r=>r.year<=state.year);
+}
+function citationFor(r){
+  const place=r.locality?String(r.locality):(r.lat+'°N, '+Math.abs(r.lng)+'°W');
+  const base=`${r.species} (${r.common||''}) — collected ${fmtDate(r)} by ${r.collector||'unknown'}; ${place}. ${r.institution||''} ${r.catalog||''}. License: ${r.license||'see source'}.`;
+  return isCommunity(r)
+    ? `${base} Community scan via Pressed in Time Scan Lab (vision-model draft, human-verified; not a GBIF record).`
+    : `${base} GBIF occurrence: https://www.gbif.org/occurrence/${r.gbifKey}`;
+}
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    let ok=false; try{ ok=document.execCommand('copy'); }catch(_){ ok=false; }
+    ta.remove(); return ok;
+  }
+}
+function renderRecordsTable(){
+  const recs=recordsInView();
+  state._tableRecs=recs;
+  const nCommunity=recs.filter(isCommunity).length;
+  const countEl=$('#recordsCount');
+  if(countEl) countEl.textContent=`${recs.length} records ≤ ${state.year} · ${recs.length-nCommunity} GBIF · ${nCommunity} community`;
+  const body=$('#recordsBody'); if(!body) return;
+  if(!recs.length){
+    body.innerHTML='<tr><td colspan="6" class="muted">No records match the current filters and year. Try a later year or “All phenophases”.</td></tr>';
+    $('#recordsShowAll').hidden=true; return;
+  }
+  body.innerHTML=recs.slice(0,recordsShown).map((r,i)=>{
+    const community=isCommunity(r);
+    const thumb=r.imageUrl?`<img class="rec-thumb" src="${escHtml(r.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer"/>`:'<span class="muted">—</span>';
+    const source=community
+      ? '<span class="badge community">Community scan</span>'
+      : `<a href="https://www.gbif.org/occurrence/${r.gbifKey}" target="_blank" rel="noopener noreferrer">GBIF ${r.gbifKey}</a><span class="muted small"> · ${escHtml(r.license||'')}</span>`;
+    return `<tr>
+      <td>${thumb}</td>
+      <td><em>${escHtml(r.species)}</em><br/><span class="muted small">${fmtDate(r)} · ${escHtml(r.collector||'')}</span></td>
+      <td>${escHtml(r.locality||'')}<br/><span class="muted small">${r.lat}°N, ${Math.abs(r.lng)}°W</span></td>
+      <td>${escHtml(r.phenophase||'—')}<br/><span class="muted small">${escHtml(r.phenophaseBasis||'')}</span></td>
+      <td>${source}<br/><span class="muted small">${escHtml(r.institution||'')} ${escHtml(r.catalog||'')}</span></td>
+      <td class="rec-actions"><button class="btn small ghost" data-action="view" data-idx="${i}">View</button> <button class="btn small ghost" data-action="copy" data-idx="${i}" aria-label="Copy citation for ${escHtml(r.species)}">Copy citation</button></td>
+    </tr>`;
+  }).join('');
+  const moreBtn=$('#recordsShowAll');
+  moreBtn.hidden=recs.length<=recordsShown;
+  moreBtn.textContent=`Show more records (${Math.min(recordsShown,recs.length)} of ${recs.length} shown)`;
+}
+function scheduleRecordsTable(){
+  clearTimeout(recordsTimer);
+  recordsTimer=setTimeout(renderRecordsTable,200);
+}
+
 /* ---------- provenance drawer ---------- */
 function openDrawer(r){
   const d=$('#drawer'); d.hidden=false;
-  const isReal = !!window.PIT.REAL_DATA && (r.source||'').includes('GBIF');
-  const confRow = r.confidence>=0.9 && !isReal
-    ? ['Verification', Math.round(r.confidence*100)+'% — human-verified in Scan Lab']
-    : ['Record basis', isReal ? 'Source metadata as published by the holding institution' : 'Scan Lab extraction'];
-  const rows=[['Scientific name',`<em>${r.species}</em>`],['Collection date',fmtDate(r)],['Day of year',r.doy+' ('+doyToLabel(r.doy)+')'],
-       ['Phenophase',r.phenophase],['Locality',r.lat+'°N, '+Math.abs(r.lng)+'°W'],['Collector',r.collector],
-       ['Institution',r.institution],['Catalog',r.catalog],confRow,['License',r.license]];
-  if(r.phenophaseBasis) rows.push(['Phenophase basis', r.phenophaseBasis]);
-  if(r.dataset) rows.push(['GBIF dataset', r.dataset]);
+  const community=isCommunity(r);
+  const isReal = !community && !!window.PIT.REAL_DATA && (r.source||'').includes('GBIF');
+  const confRow = community
+    ? ['Verification', (r.confidence?Math.round(r.confidence*100)+'% model confidence avg. — ':'')+'human-verified in Scan Lab']
+    : ['Record basis', 'Source metadata as published by the holding institution'];
+  const originRow = community
+    ? ['Origin', '<span class="badge community">Community scan — NOT GBIF · excluded from trends</span>']
+    : ['Origin', '<span class="badge">GBIF preserved specimen (real record)</span>'];
+  const rows=[['Scientific name',`<em>${escHtml(r.species)}</em>`],['Collection date',fmtDate(r)],['Day of year',r.doy+' ('+doyToLabel(r.doy)+')'],
+       ['Phenophase',escHtml(r.phenophase||'not assessed')],['Locality',r.lat+'°N, '+Math.abs(r.lng)+'°W'+(r.locality?' — '+escHtml(r.locality):'')],['Collector',escHtml(r.collector)],
+       ['Institution',escHtml(r.institution)],['Catalog',escHtml(r.catalog)],originRow,confRow,['License',escHtml(r.license)]];
+  if(r.phenophaseBasis) rows.push(['Phenophase basis', escHtml(r.phenophaseBasis)]);
+  if(r.dataset) rows.push(['GBIF dataset', escHtml(r.dataset)]);
   if(isReal && r.gbifKey) rows.push(['GBIF occurrence', `<a href="https://www.gbif.org/occurrence/${r.gbifKey}" target="_blank" rel="noopener noreferrer">gbif.org/occurrence/${r.gbifKey}</a>`]);
-  rows.push(['Source', r.source]);
-  const thumb = r.imageUrl ? `<p style="margin:.4rem 0"><img src="${r.imageUrl}" alt="Herbarium sheet image for ${r.species}" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%;max-height:300px;border:1px solid var(--line);border-radius:10px"/></p>` : '';
+  rows.push(['Source', escHtml(r.source)]);
+  const thumb = r.imageUrl ? `<p style="margin:.4rem 0"><img src="${escHtml(r.imageUrl)}" alt="Herbarium sheet image for ${escHtml(r.species)}" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%;max-height:300px;border:1px solid var(--line);border-radius:10px"/></p>` : '';
   $('#drawerBody').innerHTML = thumb + `<div class="drawer-grid">
-    ${rows.map(([k,v])=>`<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
-  </div><p class="muted small" style="margin-top:.6rem">${isReal
-    ? 'Audit trail: published by the holding herbarium → indexed by GBIF → curated into this archive by backend/curate_real_data.py. Phenophase basis is shown per record; “season proxy” records infer flowering from collection date within the species’ flowering window — see Methods.'
-    : 'Audit trail: extracted from sheet image → field-level confidence → human correction & verification → this record. Nothing is auto-verified.'}</p>`;
+    ${rows.map(([k,v])=>`<div class="kv"><div class="k">${escHtml(k)}</div><div class="v">${v}</div></div>`).join('')}
+  </div><p class="muted small" style="margin-top:.6rem">${community
+    ? 'Audit trail: your photo → serverless vision model draft → your corrections & verification → saved in this browser only. This is <strong>not</strong> a GBIF record: it appears on the map/table and in clearly labeled CSV exports, but it is <strong>excluded from every trend, era, bloom-calendar, and climate calculation</strong>.'
+    : 'Audit trail: published by the holding herbarium → indexed by GBIF → curated into this archive by backend/curate_real_data.py. Phenophase basis is shown per record; “season proxy” records infer flowering from collection date within the species’ flowering window — see Methods.'}</p>`;
   d.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
 /* ---------- trend + then/now ---------- */
 function renderTrend(){
   const sp=window.PIT.SPECIES[state.species];
-  const recs=filteredRecords(state.species);
+  const allRecs=filteredRecords(state.species);
+  const recs=gbifOnly(allRecs); // trends use GBIF records only — community scans excluded
+  const nCommunity=allRecs.length-recs.length;
+  const communityNote=nCommunity?`<p class="small muted">${nCommunity} community scan(s) in this view are shown on the map/table but <strong>excluded from this calculation</strong>.</p>`:'';
   const card=$('#trendCard');
   if(recs.length<60){
-    card.innerHTML=`<p class="muted">Not enough verified flowering records for <strong>${sp.common}</strong> (n=${recs.length}; minimum 60 across ≥5 decades). Verify more specimens in the Scan Lab to unlock this trend — we won't draw one from thin data.</p>`;
+    card.innerHTML=`<p class="muted">Not enough GBIF flowering records for <strong>${sp.common}</strong> (n=${recs.length}; minimum 60 across ≥5 decades). Community scans never count toward this threshold — we won't draw a trend from thin or unverified data.</p>${communityNote}`;
   } else {
     const adj=adjSlope(recs); const perDecade=adj.perDecade;
     const ci=bootAdjCI(recs,150);
@@ -316,15 +413,16 @@ function renderTrend(){
     const strong = ci[0]<0 && ci[1]<0;
     card.innerHTML=`
       <p class="trend-big">${perDecade>0?'+':''}${perDecade.toFixed(1)} days <span style="font-size:1rem">${perDecade<0?'earlier':'later'} / decade</span></p>
-      <p class="ci">Latitude-adjusted OLS slope (day-of-year ~ year + latitude; northern sites flower ~${Math.abs(adj.perLat).toFixed(1)}d later per degree) with bootstrap 95% CI [${ci[0].toFixed(1)}, ${ci[1].toFixed(1)}] days/decade · n=${recs.length} specimens · ${decades} decades</p>
+      <p class="ci">Latitude-adjusted OLS slope (day-of-year ~ year + latitude; northern sites flower ~${Math.abs(adj.perLat).toFixed(1)}d later per degree) with bootstrap 95% CI [${ci[0].toFixed(1)}, ${ci[1].toFixed(1)}] days/decade · n=${recs.length} GBIF specimens · ${decades} decades</p>
       <div class="era-compare">
         <div class="era"><div class="cap">1890s–1920s (n=${early.length})</div><div class="doy">${doyToLabel(Math.round(dEarly))}</div><div class="cap">mean flowering proxy</div></div>
         <div class="era"><div class="cap">1990s–2026 (n=${late.length})</div><div class="doy">${doyToLabel(Math.round(dLate))}</div><div class="cap">mean flowering proxy</div></div>
       </div>
       <p class="small muted">Era difference: <strong>${(dLate-dEarly).toFixed(0)} days</strong>. Collection date of a flowering specimen is a proxy for bloom time — an association, not proof of cause.</p>
-      <span class="evidence ${strong?'':'thin'}">${strong?'● Evidence: consistent earlier shift':'● Evidence: uncertain — treat with care'}</span>`;
+      <span class="evidence ${strong?'':'thin'}">${strong?'● Evidence: consistent earlier shift':'● Evidence: uncertain — treat with care'}</span>
+      <p class="small muted">Sensitivity: direction holds but size varies across phenophase-basis cuts — see Methods.</p>${communityNote}`;
   }
-  $('#exportCount').textContent=recs.length+' records in current view';
+  $('#exportCount').textContent=recs.length+' GBIF records'+(nCommunity?` + ${nCommunity} community (labeled in export)`:'')+' in current view';
 }
 
 /* ---------- climate chart ---------- */
@@ -332,7 +430,7 @@ function drawClimate(){
   const cv=$('#climateCanvas'), ctx=cv.getContext('2d'); const W=cv.width,H=cv.height;
   ctx.clearRect(0,0,W,H);
   const pad={l:64,r:24,t:24,b:48};
-  const recs=filteredRecords(state.species).filter(r=>r.year>=1940);
+  const recs=gbifOnly(filteredRecords(state.species)).filter(r=>r.year>=1940); // climate fit: GBIF only
   const byYear={}; recs.forEach(r=>{(byYear[r.year]=byYear[r.year]||[]).push(r.doy);});
   const temps=window.PIT.TEMPS; const tmap={}; temps.forEach(t=>tmap[t.year]=t.anom);
   const pts=Object.keys(byYear).filter(y=>tmap[y]!==undefined).map(y=>({year:+y, anom:tmap[y], doy:byYear[y].reduce((a,b)=>a+b,0)/byYear[y].length, n:byYear[y].length}));
@@ -360,12 +458,12 @@ function drawClimate(){
 
 /* ---------- export ---------- */
 function exportCSV(){
-  const recs=filteredRecords(state.species);
-  const head=['occurrenceID','scientificName','commonName','eventDate','decimalLatitude','decimalLongitude','phenophase','dayOfYear','recordedBy','institutionCode','catalogNumber','license','references','datasetName'];
-  const rows=recs.map(r=>[r.id,r.species,r.common,`${r.year}-${String(r.month).padStart(2,'0')}-${String(r.day).padStart(2,'0')}`,r.lat,r.lng,r.phenophase,r.doy,r.collector,r.institution,r.catalog,r.license,r.source,'Pressed in Time — verified herbarium phenology'].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','));
-  const blob=new Blob([[head.join(','),...rows].join('\n')],{type:'text/csv'});
+  const recs=filteredRecords(state.species); // GBIF + any community scans in view
+  const csv=PITStats.buildDarwinCoreCsv(recs); // community rows labeled via recordOrigin/references
+  const nCommunity=recs.filter(isCommunity).length;
+  const blob=new Blob([csv],{type:'text/csv'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`pressed-in-time_${state.species}_darwin-core.csv`; a.click();
-  toast('Darwin Core CSV exported — '+recs.length+' verified records.');
+  toast('Darwin Core CSV exported — '+recs.length+' records'+(nCommunity?` (${nCommunity} community scans, labeled in the file)`:'')+'.');
 }
 
 /* ---------- upload: preview + real serverless vision scan ---------- */
@@ -379,8 +477,8 @@ function init(){
   renderScanSteps('idle');
   drawMap(); renderTrend(); drawClimate();
 
-  $('#speciesSel').onchange=e=>{ state.species=e.target.value; drawMap(); renderTrend(); drawClimate(); };
-  $('#phaseSel').onchange=e=>{ state.phase=e.target.value; drawMap(); renderTrend(); drawClimate(); };
+  $('#speciesSel').onchange=e=>{ state.species=e.target.value; recordsShown=50; drawMap(); renderTrend(); drawClimate(); };
+  $('#phaseSel').onchange=e=>{ state.phase=e.target.value; recordsShown=50; drawMap(); renderTrend(); drawClimate(); };
   $('#yearRange').oninput=e=>{ state.year=+e.target.value; syncYear(); };
   $('#playBtn').onclick=togglePlay;
   function syncYear(){
@@ -407,6 +505,20 @@ function init(){
   });
   $('#drawerClose').onclick=()=>{$('#drawer').hidden=true;};
 
+  // records table actions (event delegation)
+  const recordsBody=$('#recordsBody');
+  if(recordsBody) recordsBody.addEventListener('click', async e=>{
+    const btn=e.target.closest('button[data-action]'); if(!btn) return;
+    const rec=(state._tableRecs||[])[+btn.dataset.idx]; if(!rec) return;
+    if(btn.dataset.action==='view') openDrawer(rec);
+    else if(btn.dataset.action==='copy'){
+      const ok=await copyText(citationFor(rec).replace(/<[^>]+>/g,''));
+      toast(ok?'Citation copied to clipboard.':'Copy failed — select the citation from the provenance card.');
+    }
+  });
+  const showAllBtn=$('#recordsShowAll');
+  if(showAllBtn) showAllBtn.onclick=()=>{ recordsShown+=100; renderRecordsTable(); };
+
   // scan lab: verify a model-drafted (or user-completed) record.
   // Validation here is strict — no default/fake values are ever substituted.
   $('#verifyBtn').onclick=()=>{
@@ -417,21 +529,22 @@ function init(){
     const d=get('date').split('-');
     const confVals=Object.values(state.scanResult.confidence||{}).filter(v=>typeof v==='number');
     const avgConf=confVals.length?confVals.reduce((a,b)=>a+b,0)/confVals.length:0;
-    const rec={ id:'verified-'+Date.now(), species:spName, common:spName,
+    const rec={ id:'verified-'+Date.now(), species:spName, common:spName, origin:'community', targetId:null,
       year:+d[0], month:+d[1], day:+d[2],
       doy:0, lat:parseFloat(get('lat')), lng:parseFloat(get('lng')),
-      phenophase:get('phenophase'),
+      phenophase:get('phenophase')||null, phenophaseBasis:'vision-model assessment, human-verified in Scan Lab',
       locality:get('locality'), collector:get('collector')||'Not recorded', institution:'Pressed in Time community scan',
-      catalog:get('catalog')||'Not recorded', license:'CC BY 4.0', confidence:Math.round(avgConf*100)/100, source:'Pressed in Time Scan Lab — vision-model draft ('+state.scanResult.model+'), human-verified' };
+      catalog:get('catalog')||'Not recorded', license:'CC BY 4.0', confidence:Math.round(avgConf*100)/100, source:'Pressed in Time Scan Lab — vision-model draft ('+state.scanResult.model+'), human-verified (community scan, not GBIF)' };
     const dt=new Date(rec.year,rec.month-1,rec.day); rec.doy=Math.floor((dt-new Date(rec.year,0,0))/864e5);
     // file the record under its own species, not whichever the Time Machine shows
-    const SCI_TO_ID={'asclepias syriaca':'milkweed','geranium maculatum':'geranium','podophyllum peltatum':'mayapple'};
     const key=Object.keys(SCI_TO_ID).find(k=>spName.toLowerCase().includes(k));
     const targetId=key?SCI_TO_ID[key]:state.species;
+    rec.targetId=targetId;
     rec.common=(window.PIT.SPECIES[targetId]||{}).common||spName;
     datasets[targetId].push(rec);
+    saveCommunityScans(); // persists in this browser (localStorage), labeled community
     if(targetId!==state.species){ state.species=targetId; $('#speciesSel').value=targetId; }
-    $('#labStatus').textContent='✓ Verified and added to the '+rec.common+' archive as '+rec.catalog+'. It now appears in the Time Machine.';
+    $('#labStatus').textContent='✓ Verified and added to the '+rec.common+' archive as '+rec.catalog+' (saved in this browser as a community scan — labeled everywhere and excluded from trend calculations). It now appears on the map and in the records table.';
     $('#verifyBtn').disabled=true;
     drawMap(); renderTrend(); drawClimate(); renderHero();
     toast('Specimen verified & archived — find it in the Time Machine.');
